@@ -718,6 +718,13 @@ body.natal #dash-hero{margin-top:46px}
       <span class="bdg" id="bdg-colsla">0</span>
     </button>
 
+    <div class="sb-grp">Lojas</div>
+    <button class="nav" onclick="ir('loja')" id="nav-loja">
+      <svg class="ic" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M3 9l1.5-5h15L21 9M4 9v11h16V9M3 9h18M9 20v-6h6v6" stroke-width="1.5" stroke-linejoin="round"/></svg>
+      Devoluções Loja
+      <span class="bdg" id="bdg-loja">0</span>
+    </button>
+
     <div class="sb-grp">Tratativas Transportadora</div>
     <button class="nav" onclick="ir('trat')" id="nav-trat">
       <svg class="ic" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z" stroke-width="1.5"/></svg>
@@ -992,6 +999,7 @@ body.natal #dash-hero{margin-top:46px}
     <!-- PERDAS (mundo proprio) -->
     <div class="panel" id="panel-sla">
       <div class="pworld" id="ph-sla"></div>
+      <div id="sla-diag" style="margin-bottom:12px"></div>
       <div class="ind-f">
         <div class="ind-f-top"><input id="sla-q" placeholder="Buscar cliente, NF ou CPF..." oninput="slaSet('q',this.value)"><button class="btn-exp" type="button" id="sla-limpar" onclick="slaSet('limpar')">Limpar filtros</button></div>
         <div id="sla-fbody"></div>
@@ -1010,6 +1018,7 @@ body.natal #dash-hero{margin-top:46px}
 
     <div class="panel" id="panel-nr-nr"></div>
     <div class="panel" id="panel-extr"></div>
+    <div class="panel" id="panel-loja"></div>
 
     <div class="panel" id="panel-adm"></div>
 
@@ -1206,7 +1215,9 @@ function deriveColetaLive(c){
   const { transportadora, tag, modalidade } = deriveTipoOperacao(c.transportadora);
   const dataProtocolo = parseBR(c.data_programacao) || parseBR(c.data_solicitacao);
   const temData = !!dataProtocolo;
-  const dias = temData ? daysBetween(dataProtocolo, new Date()) : null;
+  const h0c = new Date(); h0c.setHours(0,0,0,0);
+  const dias = temData ? slaDifDias(dataProtocolo, h0c, true) : null;   // dias uteis: sem sabado, domingo e feriado
+  const prevD = (() => { const v = c.previsao_coleta, m = v && /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v)); return m ? new Date(+m[1], +m[2]-1, +m[3]) : null; })();   // previsao informada pela transportadora (coluna da planilha ou digitada)
   const bucket = classifyStatusColeta(c.status, c.descricao);
   // o que a equipe escreve no Andamento manda na situacao da coleta (mesma tela, mesmo resultado, sem divergencia)
   const an = normStatus(c.andamento || '');
@@ -1229,10 +1240,16 @@ function deriveColetaLive(c){
   if (temData && coletaRealizada && !cancelada && !realizada){
     prazo_status = 'REALIZADA';
   } else if (temData && !cancelada && !realizada){
-    if (dias > SLA) prazo_status = 'ATRASADO';
-    else if (dias >= SLA - CONFIG.RISCO_JANELA_DIAS) prazo_status = 'RISCO';
-    else prazo_status = 'NO PRAZO';
-    prazo_pct = Math.min(100, Math.round(dias/SLA*100));
+    if (prevD){   // a data de previsao da transportadora e o prazo do caso
+      const falta = daysBetween(h0c, prevD);
+      prazo_status = falta < 0 ? 'ATRASADO' : (falta <= CONFIG.RISCO_JANELA_DIAS ? 'RISCO' : 'NO PRAZO');
+      prazo_pct = Math.min(100, Math.round(dias/Math.max(1, dias + Math.max(0, falta))*100));
+    } else {
+      if (dias > SLA) prazo_status = 'ATRASADO';
+      else if (dias >= SLA - CONFIG.RISCO_JANELA_DIAS) prazo_status = 'RISCO';
+      else prazo_status = 'NO PRAZO';
+      prazo_pct = Math.min(100, Math.round(dias/SLA*100));
+    }
   }
 
   // o andamento escrito pela equipe manda no prazo: 'no prazo' tira o caso de Atrasados/Em risco; 'em risco' e 'atrasado' fazem o contrario
@@ -1264,7 +1281,7 @@ function andClasse(x){
   if (!a) return '';
   if (/^perda/.test(a)) return 'perdas';
   if (/cancelad/.test(a) && !/\bnao\b/.test(a)) return 'cancelada';
-  if (/^finalizad/.test(a)) return 'finalizada';
+  if (/^(finalizad|fora de perfil|de acordo)/.test(a)) return 'finalizada';   // 'Fora de Perfil' e 'De Acordo': nao ha mais o que fazer, entram como finalizados
   return '';
 }
 // Extravio: qualquer caso cujo andamento/situacao cita extravio (ou que ja tem data de acatamento) vive so na aba Extravios, seja qual for o responsavel/canal
@@ -1375,7 +1392,7 @@ const TITLES = {
   dash:'Dashboard', at:'Atrasadas', ri:'Em risco', em:'No prazo', rea:'Coleta realizada — aguardando CD',
   'col-all':'Coleta Reversa — Todos', trat:'Tratativas por grupo',
   regiao:'Atrasos por região', hist:'Histórico', tipos:'Tipos de devolução',
-  colsla:'SLA Transportadora — prazo de coleta até o CD', ind:'Controle de Situações', sla:'SLA de Apontamento', adm:'Usuários e acessos', media:'Média e cruzamento', 'nr-ap':'Transportadora a pagar', 'nr-nr':'Produto não retornou', extr:'Extravios — busca e indenização', perdas:'Perdas — Panorama', 'p-cli':'Perdas Cliente', 'p-trp':'Perdas Transportadora'
+  colsla:'SLA Transportadora — prazo de coleta até o CD', ind:'Controle de Situações', sla:'SLA de Apontamento', adm:'Usuários e acessos', media:'Média e cruzamento', 'nr-ap':'Transportadora a pagar', 'nr-nr':'Produto não retornou', extr:'Extravios — busca e indenização', loja:'Monitoramento de Devoluções Loja', perdas:'Perdas — Panorama', 'p-cli':'Perdas Cliente', 'p-trp':'Perdas Transportadora'
 };
 function ir(id){
   if (!podeAba(id)){ toast('Você não tem acesso a esta aba.', {type:'warn'}); return; }
@@ -1748,6 +1765,7 @@ function openDetail(item){
     <dl>
       <dt>Cliente</dt><dd>${esc(item.cliente)}</dd>
       <dt>CPF</dt><dd class="mono">${esc(item.cpf)||'Não informado'}</dd>
+      <dt>Recurso (código do produto)</dt><dd class="mono">${esc(item.recurso)||'—'}</dd>
       <dt>Transportadora</dt><dd>${esc(item.transportadora)||'Não informado'}</dd>
       ${item.transportadoraOriginal && item.transportadoraOriginal!==item.transportadora ? `<dt>Nome original no arquivo</dt><dd class="mono">${esc(item.transportadoraOriginal)}</dd>` : ''}
       ${item.modalidade ? `<dt>Modalidade</dt><dd>${esc(item.modalidade)}</dd>` : ''}
@@ -1917,6 +1935,7 @@ function renderPanel(id){
     case 'sla': renderSla(); break;
     case 'nr-ap': case 'nr-nr': renderNR(); break;
     case 'extr': renderExtr(); break;
+    case 'loja': renderLoja(); break;
     case 'adm': renderAdm(); break;
     case 'hist': renderHist(); break;
     case 'media': renderMedia(); break;
@@ -1941,6 +1960,7 @@ function renderAll(){
   set('bdg-colsla', COLSLA.filter(i => !i.chegou && i.farol==='Atrasado').length);
   set('bdg-nr-ap', NR.filter(x=>x.kind==='ap').length); set('bdg-nr-nr', NR.filter(x=>x.kind==='nr').length);
   try { extrBadge(); } catch(e){}
+  try { lojaBadge(); } catch(e){}
   renderPerdasBadges();
   renderProtoHero();
   renderTratHero();
@@ -1978,7 +1998,7 @@ function mostrarOcultos(){
      <p style="margin-top:10px;color:var(--tx3)">Regras: status começando com "OK", contendo "conferida/conferência", "cancel/canc" ou "cobrança realizada".</p>`, 'Fechar');
 }
 let AUTH_DONE = false;
-const BUILD = '20261125-150000';   // trocado a cada publicacao; abas abertas avisam quando ha versao nova
+const BUILD = '20261202-120000';   // trocado a cada publicacao; abas abertas avisam quando ha versao nova
 let CUR_EMAIL = '', CUR_UID = '';
 const SUPER_ADMINS = ['admin1@abracadabra.com.br'];   // administradores de origem (tambem nas regras do banco)
 let PERFIL = null, USUARIOS = [], _perfilSub = false, _admSub = false;
@@ -1995,10 +2015,10 @@ const podeEditar = () => {
 const msgSemEdicao = () => (PERFIL && PERFIL.editar!==false && Array.isArray(PERFIL.editarAbas)) ? 'Seu acesso permite editar só nas abas Coleta Reversa, Tratativas e SLA de Apontamento.' : 'Seu acesso é somente de consulta: não é possível editar.';
 const podeImportar = () => souAdmin() || !PERFIL || PERFIL.importar!==false;
 const ABAS_CAT = [['dash','Dashboard','Visão geral'],['at','Atrasados','Coleta Reversa'],['ri','Em risco','Coleta Reversa'],['em','No prazo','Coleta Reversa'],['rea','Coleta realizada','Coleta Reversa'],['col-all','Todos os protocolos','Coleta Reversa'],['colsla','SLA Transportadora','Coleta Reversa'],
-  ['trat','Tratativas por grupo','Tratativas'],['ind','Controle de Situações','Controle'],['sla','SLA de Apontamento (todos os setores)','Controle'],['sla-log','SLA de Apontamento · só Logística','Controle'],['sla-rel','SLA de Apontamento · só Relacionamento','Controle'],['sla-mp','SLA de Apontamento · só Marketplace','Controle'],['media','Média e cruzamento','Controle'],['nr-ap','Transportadora a pagar','Transportadora'],['nr-nr','Produto não retornou','Transportadora'],['extr','Extravios (cobrança)','Transportadora'],
+  ['trat','Tratativas por grupo','Tratativas'],['ind','Controle de Situações','Controle'],['sla','SLA de Apontamento (todos os setores)','Controle'],['sla-log','SLA de Apontamento · só Logística','Controle'],['sla-rel','SLA de Apontamento · só Relacionamento','Controle'],['sla-mp','SLA de Apontamento · só Marketplace','Controle'],['media','Média e cruzamento','Controle'],['nr-ap','Transportadora a pagar','Transportadora'],['nr-nr','Produto não retornou','Transportadora'],['extr','Extravios (cobrança)','Transportadora'],['loja','Monitoramento de Devoluções Loja','Lojas'],
   ['perdas','Perdas — Panorama','Perdas'],['p-cli','Perdas Cliente','Perdas'],['p-trp','Perdas Transportadora','Perdas'],['regiao','Atrasos por região','Análise'],['hist','Histórico','Análise'],['tipos','Tipos de devolução','Análise']];
 const EDIT_ABAS_REL = ['at','ri','em','rea','col-all','trat','sla'];   // onde o time de Relacionamento pode mudar andamento, motivo e previsao
-const PRESETS = { relacionamento:{ abas:['dash','at','ri','em','rea','col-all','colsla','ind','sla','media','trat','perdas','p-cli','p-trp'], editar:true, importar:false, soAbas:true }, total:{ abas:['*'], editar:true, importar:true }, logistica:{ abas:['dash','at','ri','em','rea','col-all','colsla','trat','ind','sla'], editar:true, importar:false },
+const PRESETS = { relacionamento:{ abas:['dash','at','ri','em','rea','col-all','colsla','ind','sla','media','trat','perdas','p-cli','p-trp'], editar:true, importar:false, soAbas:true }, total:{ abas:['*'], editar:true, importar:true }, logistica:{ abas:['dash','at','ri','em','rea','col-all','colsla','trat','ind','sla','loja'], editar:true, importar:false },
   perdas:{ abas:['dash','perdas','p-cli','p-trp','nr-ap','nr-nr','extr'], editar:true, importar:false }, consulta:{ abas:['*'], editar:false, importar:false } };
 let NOMES = {};   // e-mail -> nome de exibicao (config/usuarios)
 const nomeKey = e => String(e||'').toLowerCase().replace(/\./g,'_');
@@ -2188,7 +2208,7 @@ function renderPalette(q){
     for (const c of src){
       const key = String(c.chave || ((c.nf||'')+'|'+(c.cliente||'')));
       if (seen.has(key)) continue;
-      const hayRaw = [c.cliente,c.nf,c.cpf,c.chave,c.transportadora,c.carrier,c.motivo,c.cidade,c.pedido,c.nfe].join(' '), hay = norm(hayRaw);
+      const hayRaw = [c.cliente,c.nf,c.cpf,c.recurso,c.chave,c.transportadora,c.carrier,c.motivo,c.cidade,c.pedido,c.nfe].join(' '), hay = norm(hayRaw);
       if (!(hay.includes(nq) || (dq.length>=4 && hayRaw.replace(/\D/g,'').includes(dq)))) continue;
       seen.add(key);
       const tag = c.__extr ? 'Extravio' : c.__nr ? 'Transportadora a pagar / não retornou' : c.__tipo==='perda' ? 'Perda · '+c.motivo : c.__tipo==='tratativa' ? 'Tratativa' : (c.cancelada||c.realizada ? 'Histórico' : (c.prazo_status==='ATRASADO'?'Atrasado':c.prazo_status==='RISCO'?'Em risco':c.prazo_status==='REALIZADA'?'Coleta realizada':'No prazo'));
@@ -2700,6 +2720,7 @@ function detectAndNormalize(rows){
     nf: findCol(header,'NUMERO DA NOTA'), valor: findCol(header,'VALOR DA NOTA'), romaneio: findCol(header,'ROMANEIO_ENTRADA'),
     tiposaida: findCol(header,'TIPOSAIDA'), uf: findCol(header,'UF'), cidade: findCol(header,'CIDADE'),
     usuario: findCol(header,'USUARIO'), descricao: findCol(header,'DESCRICAO'), classe: findCol(header,'CLASSE'), andamento: findCol(header,'EM ANDAMENTO','ANDAMENTO',/ANDAMENTO/),
+    recurso: findCol(header,'RECURSO'),
     previsao: findCol(header, /PREVIS/, /^PREV\b/, /DATA PREV/, /DT PREV/, /COLETA PREV/),
     tagraw: findCol(header,'NUMERO'), transpnova: findCol(header,'TIPO_SAIDA_NOVA_SAIDA'),
     valortit: findCol(header,'VALOR_TITULO'), notapeca: findCol(header,'NUMERO_NOTA_PECA'),
@@ -2738,18 +2759,18 @@ function detectAndNormalize(rows){
     const ehColeta = /protocolo de coleta/i.test(tipoRaw) && !/tratativ/i.test(cellAt(r, col.classe) || '');   // linha do arquivo 'Tratativas' nao vira coleta   // so a situacao Protocolo de Coleta vira coleta; Agendada, Em Atendimento, Realizado, Prod Recolhido... (Troca SP etc.) sao tratativas e mantem a propria situacao
     if (ehColeta){
       return { id:coletaKey(chave), origem:'coleta', chave, nf, cpf, cliente, status:casos,
-        transportadora, uf, cidade, tipo_devolucao:'Protocolo de Coleta', classe: cellAt(r, col.classe) || null, andamento_arq: cellAt(r, col.andamento) || null, previsao_arq: cellAt(r, col.previsao) || null,
+        transportadora, uf, cidade, tipo_devolucao:'Protocolo de Coleta', classe: cellAt(r, col.classe) || null, andamento_arq: cellAt(r, col.andamento) || null, previsao_arq: cellAt(r, col.previsao) || null, recurso: cellAt(r, col.recurso) || null,
         data_solicitacao:dt, data_programacao:prog, recebido_cd: !!romaneio,
         valor, usuario, descricao };
     }
-    return { id:tratKey(chave), origem:'tratativa', chave, nf, cpf, cliente, status:casos, classe: cellAt(r, col.classe) || null, andamento_arq: cellAt(r, col.andamento) || null, previsao_arq: cellAt(r, col.previsao) || null,
+    return { id:tratKey(chave), origem:'tratativa', chave, nf, cpf, cliente, status:casos, classe: cellAt(r, col.classe) || null, andamento_arq: cellAt(r, col.andamento) || null, previsao_arq: cellAt(r, col.previsao) || null, recurso: cellAt(r, col.recurso) || null,
       tipo_devolucao:tipoRaw, grupo:groupOf(tipoRaw), transportadora, uf, cidade,
       data_solicitacao:dt, data_programacao:prog, valor, usuario, descricao, recebido_cd: !!romaneio,
       tag_raw: cellAt(r, col.tagraw) || null, transp_nova: cellAt(r, col.transpnova) || null,
       valor_titulo: parseMoney(cellAt(r, col.valortit)), nota_peca: cellAt(r, col.notapeca) || null,
       valor_nota_saida: parseMoney(cellAt(r, col.vnota)), valor_unitario: parseMoney(cellAt(r, col.vunit)), qtd_devolvida: parseMoney(cellAt(r, col.qtdev)) };
   });
-  return { tipo:tipoDetectado, rows:normalized, andCol:col.andamento };
+  return { tipo:tipoDetectado, rows:normalized, andCol:col.andamento, semPrevisao: col.previsao===-1, cabecalho: header };
 }
 
 function isoNow(){ return new Date().toISOString(); }
@@ -2919,7 +2940,7 @@ async function importFile(file){
       ops.push({ type:'set', merge:true, path:'cases/'+r.id, data:{ ...r, history, concluido_auto:false, concluidoEm:null, updatedAt: now, lastImportId: importId } });
     });
     toClose.forEach(id => ops.push({ type:'update', path:'cases/'+id, data:{ concluido_auto:true, concluidoEm: now, concluidoPorImport: importId } }));
-    const andTxt = ` · Andamento: ${AND.upd} atualizados pela planilha` + (AND.conf ? `, ${AND.conf} reconfirmados com a data de hoje` : '') + (AND.vazio ? `, ${AND.vazio} sem texto na planilha` : '') + (AND.prev ? ` · Previsão de coleta lida da planilha em ${AND.prev} casos` : '');
+    const andTxt = ` · Andamento: ${AND.upd} atualizados pela planilha` + (AND.conf ? `, ${AND.conf} reconfirmados com a data de hoje` : '') + (AND.vazio ? `, ${AND.vazio} sem texto na planilha` : '') + (AND.prev ? ` · Previsão de coleta lida da planilha em ${AND.prev} casos` : '') + (result.semPrevisao ? ` · Atenção: não encontrei a coluna de previsão (colunas do arquivo: ${result.cabecalho.filter(Boolean).slice(0,40).join(', ')})` : '');
     await DB.batchCommit(ops);
 
     await DB.collection('imports').doc(importId).set({
@@ -3177,6 +3198,7 @@ async function _initDb(interactive){
   DB.collection('config').onSnapshot(snap => {
     const d = snap.docs.find(x => x.id==='sla_situacoes');
     const sa = snap.docs.find(x => x.id==='sla_apontamento');
+    if (sa && typeof sa.data().soMudanca==='boolean'){ SLA_SO_MUDANCA = sa.data().soMudanca; _slaVer = -1; scheduleRender(); }
     if (sa && sa.data().classes){ SLA_CLASSES = sa.data().classes; try { localStorage.setItem('sla_classes', JSON.stringify(SLA_CLASSES)); } catch(e){} scheduleRender(); }
     const us = snap.docs.find(x => x.id==='usuarios'); if (us && us.data().nomes){ NOMES = us.data().nomes; scheduleRender(); }
     const cn = snap.docs.find(x => x.id==='canais');
@@ -3789,7 +3811,8 @@ const SIT_CLASSES = ['Pendente','Finalizada','Desconsiderar'];
 const SIT_CLASSE_PADRAO = {
   prod_recolhido_no_cliente:'Finalizada', criada:'Pendente', cancelada:'Desconsiderar', cancelada_2:'Desconsiderar', cancelada_3:'Desconsiderar', cancelada_4:'Desconsiderar',
   financeiro_ok:'Finalizada', perdas_cliente:'Finalizada', recolhimento_p_cancelamen:'Pendente', recol_p_troca_simples:'Pendente', recol_p_troca_divergente:'Pendente',
-  perdas_cliente_c_reenvio:'Finalizada', protocolo_de_coleta:'Pendente', nf_e_emitida:'Pendente' };
+  perdas_cliente_c_reenvio:'Finalizada', protocolo_de_coleta:'Pendente', nf_e_emitida:'Pendente',
+  fora_de_perfil:'Finalizada', de_acordo:'Finalizada', de_acordo_2:'Finalizada' };   // sem tarefa para seguir: ficam so no Historico
 function sitClasseDe(nome){
   const k = sitKey(nome), r = SIT_CFG.regras[k];
   if (r && SIT_CLASSES.includes(r.classe)) return r.classe;
@@ -3884,7 +3907,13 @@ Object.keys(SLA_TXT).forEach(f => { SLA_REGRAS[f] = SLA_TXT[f].split('\n').map(l
   return { sit, key, n:(m && !lg) ? +m[1] : 0, logistica:lg, util: !!m && m[2]==='u', base:base.trim(), prox:(prox||'').split(';').map(t=>t.trim()).filter(Boolean) }; })
   .filter(r => !/^perdas/.test(r.key) && !nrKey(r.key)); });   // perdas e a pagar/nao retornou tem aba propria
 const SLA_ST = { fluxo:'rec', estado:'atraso', sit:'', usuario:'', motivo:'', q:'', carrs:new Set(), canal:'' };
-let SLA_CLASSES = {}, SLA_LISTA = [], SLA_ITENS = [];
+let SLA_CLASSES = {}, SLA_LISTA = [], SLA_ITENS = [], SLA_SO_MUDANCA = false, SLA_DIAG = { bruto:0, perdas:0, aPagar:0, andClasse:0, noPrazo:0, finalizadas:0 };
+// ultima vez em que o ANDAMENTO realmente mudou ou foi revisado na mao (a reconfirmacao automatica da importacao nao conta)
+function andUltMudanca(x){
+  const ds = []; (x.andamento_hist||[]).forEach(h => { const d = new Date(h.em); if (!isNaN(d)) ds.push(d); });
+  (x.alt_hist||[]).forEach(h => { if (/^Andamento revisado/.test(h.t||'')){ const d = new Date(h.em); if (!isNaN(d)) ds.push(d); } });
+  return ds.length ? new Date(Math.max(...ds)) : null;
+}
 try { const c = JSON.parse(localStorage.getItem('sla_classes')||'null'); if (c) SLA_CLASSES = c; } catch(e){}
 
 const SLA_FERIADOS = new Set(['2026-01-01','2026-02-16','2026-02-17','2026-04-03','2026-04-21','2026-05-01','2026-06-04','2026-09-07','2026-10-12','2026-11-02','2026-11-15','2026-11-20','2026-12-25','2027-01-01','2027-02-08','2027-02-09','2027-03-26','2027-04-21','2027-05-01','2027-05-27','2027-09-07','2027-10-12','2027-11-02','2027-11-15','2027-11-20','2027-12-25']);
@@ -3918,32 +3947,41 @@ function slaFonte(){
   const out = [];
   COL.concat(REA).forEach(c => out.push({ ...c, __tipo:'coleta', sit:'Protocolo de Coleta' }));
   TRAT_ALL.filter(t => !t.concluido_auto).forEach(t => out.push({ ...t, __tipo:'tratativa', sit:t.tipo_devolucao || '(sem situação)' }));
-  return out.filter(x => !/^perdas/.test(sitKey(x.sit)) && !nrKey(sitKey(x.sit)) && !andClasse(x) && !andNoPrazo(x) && x.status_manual!=='fin' && x.status_manual!=='canc' && !['Finalizada','Desconsiderar'].includes(sitClasseDe(x.sit)));   // finalizados, cancelados e perdas nao contam atraso de apontamento
+  const c = { bruto: out.length, perdas:0, aPagar:0, andClasse:0, noPrazo:0, finalizadas:0 };
+  const res = out.filter(x => {
+    if (/^perdas/.test(sitKey(x.sit))){ c.perdas++; return false; }
+    if (nrKey(sitKey(x.sit))){ c.aPagar++; return false; }
+    if (andClasse(x)){ c.andClasse++; return false; }
+    if (andNoPrazo(x)){ c.noPrazo++; return false; }
+    if (x.status_manual==='fin' || x.status_manual==='canc' || ['Finalizada','Desconsiderar'].includes(sitClasseDe(x.sit))){ c.finalizadas++; return false; }
+    return true; });
+  SLA_DIAG = c; return res;
 }
 function slaCalcula(){
   if (_slaVer === DATA_VER) return; _slaVer = DATA_VER;
   const hj = new Date(), hoje = new Date(hj.getFullYear(), hj.getMonth(), hj.getDate());
   SLA_ITENS = slaFonte().map(x => {
     const fluxo = slaFluxoDe(x), regra = fluxo ? SLA_REGRAS[fluxo].find(r => r.key===sitKey(x.sit)) : null;
-    let estado = 'SEM SLA', venceu = null, atraso = 0, estimado = false, atualizado = false;
+    let R = { estado:'SEM SLA', venceu:null, atraso:0, estimado:false, atualizado:false }, B = R;
     if (regra && regra.n){
       const d1 = parseBR(x.data_solicitacao), d2 = parseBR(x.data_programacao), d3 = parseBR(x.sit_desde);
       const dP = regra.key==='protocolo_de_coleta' ? parseBR(x.protocolo_em) : null;   // data real de inclusao do protocolo (planilha de apontamentos)
       const prg = andProgramado(x) ? d2 : null;   // programado: o prazo conta da data de programacao
       const base = prg || (regra.base==='data' ? (d1||d2) : regra.base==='prog' ? (d2||d3||d1) : (dP||d3||d2||d1));
       // atualizar o andamento (ou marcar "✓ hoje") reinicia o prazo: o caso sai de atrasado e so volta se passar o prazo de novo sem nova atualizacao
-      const au = x.andamento_em ? new Date(x.andamento_em) : null, dAu = (au && !isNaN(au)) ? new Date(au.getFullYear(), au.getMonth(), au.getDate()) : null;
-      atualizado = !!(!prg && dAu && base && dAu >= base);
-      const baseEf = atualizado ? dAu : base;
-      estimado = regra.base==='sit' && !d3 && !dP && !prg && !atualizado;
-      if (baseEf){
-        venceu = slaSomaDias(baseEf, regra.n, regra.util);
-        if (hoje > venceu){ estado = 'ATRASO'; atraso = slaDifDias(venceu, hoje, regra.util); }
-        else if (+hoje === +venceu) estado = 'HOJE';
-        else estado = 'PRAZO';
-      }
+      const calc = au => {
+        const dAu = (au && !isNaN(au)) ? new Date(au.getFullYear(), au.getMonth(), au.getDate()) : null;
+        const atualizado = !!(!prg && dAu && base && dAu >= base), baseEf = atualizado ? dAu : base;
+        const estimado = regra.base==='sit' && !d3 && !dP && !prg && !atualizado;
+        let estado = 'SEM SLA', venceu = null, atraso = 0;
+        if (baseEf){ venceu = slaSomaDias(baseEf, regra.n, regra.util);
+          if (hoje > venceu){ estado = 'ATRASO'; atraso = slaDifDias(venceu, hoje, regra.util); } else if (+hoje === +venceu) estado = 'HOJE'; else estado = 'PRAZO'; }
+        return { estado, venceu, atraso, estimado, atualizado };
+      };
+      const A = calc(x.andamento_em ? new Date(x.andamento_em) : null); B = calc(andUltMudanca(x));
+      R = SLA_SO_MUDANCA ? B : A;   // A: a reconfirmacao da importacao tambem reinicia o prazo; B: so quando o andamento muda de fato
     }
-    return { ...x, fluxo, regra, estado, venceu, atraso, estimado, atualizado, carr:indCarr(x), canal:canalCaso(x), resp:respCaso(x), criadaLog:criadaPorLog(x) };
+    return { ...x, fluxo, regra, ...R, estadoMud:B.estado, atrasoMud:B.atraso, carr:indCarr(x), canal:canalCaso(x), resp:respCaso(x), criadaLog:criadaPorLog(x) };
   });
 }
 function slaSetMotivo(id, v){
@@ -3951,6 +3989,11 @@ function slaSetMotivo(id, v){
   if (!DB){ toast('Entre com sua conta para gravar o motivo.', {type:'warn'}); return; }
   DB.doc('cases/'+id).set({ motivo_apont:v||null, motivo_apont_em:isoNow() }, true).catch(err => toast('Falha ao salvar: '+(err.code||err.message), {type:'err'}));
   DB_CASES[id] = { ...(DB_CASES[id]||{}), motivo_apont:v||null }; scheduleRender();
+}
+function slaSetModo(on){
+  SLA_SO_MUDANCA = !!on; _slaVer = -1;
+  if (DB) DB.doc('config/sla_apontamento').set({ soMudanca:SLA_SO_MUDANCA, updatedAt:isoNow() }, true).catch(err => toast('Não consegui salvar: '+(err.code||err.message), {type:'err'}));
+  toast(on ? 'Agora o prazo só reinicia quando o andamento muda de fato.' : 'Agora a reconfirmação da importação também reinicia o prazo.', {type:'ok'}); renderSla();
 }
 function slaIr(key){ setTimeout(() => { const el = document.getElementById('sla-lista-'+key); if (el) el.scrollIntoView({ behavior:'smooth', block:'start' }); }, 120); }
 function slaSet(k, v){
@@ -3968,7 +4011,7 @@ function slaSet(k, v){
   renderSla();
 }
 function slaSetClasse(cl, f){ if (f) SLA_CLASSES[cl] = f; else delete SLA_CLASSES[cl]; try { localStorage.setItem('sla_classes', JSON.stringify(SLA_CLASSES)); } catch(e){}
-  if (DB) DB.doc('config/sla_apontamento').set({ classes:SLA_CLASSES, updatedAt:isoNow() }).catch(err => toast('Não consegui salvar: '+(err.code||err.message), {type:'err'}));
+  if (DB) DB.doc('config/sla_apontamento').set({ classes:SLA_CLASSES, updatedAt:isoNow() }, true).catch(err => toast('Não consegui salvar: '+(err.code||err.message), {type:'err'}));
   _slaVer = -1; renderSla(); }
 let SLA_LISTAS = {};
 function renderSla(){
@@ -3978,6 +4021,14 @@ function renderSla(){
   const base = SLA_ITENS.filter(x => canaisVis.includes(x.canal));
   const passCC = x => (!SLA_ST.carrs.size || SLA_ST.carrs.has(x.carr)) && canaisVis.includes(x.canal), comSla = base.filter(x => x.regra && x.regra.n && passCC(x)), at = comSla.filter(x=>x.estado==='ATRASO').length, hj = comSla.filter(x=>x.estado==='HOJE').length, ok = comSla.filter(x=>x.estado==='PRAZO').length;
   document.getElementById('bdg-sla').textContent = at;
+  { const el = document.getElementById('sla-diag'); if (el){
+      const nMud = comSla.filter(x=>x.estadoMud==='ATRASO').length, outro = SLA_SO_MUDANCA ? comSla.filter(x=>x.estado!=='ATRASO' && x.fluxo).length : nMud, nDif = SLA_SO_MUDANCA ? null : nMud, D = SLA_DIAG;
+      const foraSla = base.filter(passCC).length - comSla.length;
+      el.innerHTML = `<div class="slc-filtro"><b>Como o SLA de Apontamento está lendo:</b> ${D.bruto} casos lidos → <b>${comSla.length}</b> com prazo contado (<b>${at}</b> em atraso · ${hj} vencem hoje · ${ok} no prazo) · ${foraSla} em situações sem prazo (Fora do SLA).
+        Ficam de fora por regra: ${D.aPagar} a pagar/não retornou · ${D.perdas} perdas · ${D.andClasse} com andamento finalizada/cancelada/fora de perfil/de acordo · ${D.noPrazo} com andamento "No prazo" · ${D.finalizadas} em situação finalizada.<br>
+        <b>Regra do prazo:</b> ${SLA_SO_MUDANCA ? 'o prazo só reinicia quando o <b>andamento muda de fato</b> (a reconfirmação da importação não conta).' : 'qualquer atualização do andamento reinicia o prazo, <b>inclusive a reconfirmação automática da importação</b> (todo caso com texto na planilha vira "atualizado hoje" a cada importação).'}
+        ${SLA_SO_MUDANCA ? '' : `Com a regra "só quando o andamento muda" haveria <b>${nDif}</b> em atraso (hoje: ${at}).`}
+        <button type="button" onclick="slaSetModo(${SLA_SO_MUDANCA ? 'false' : 'true'})">${SLA_SO_MUDANCA ? 'Voltar: reconfirmação também reinicia' : 'Usar: só quando o andamento muda'}</button></div>`; } }
   document.getElementById('ph-sla').innerHTML = pwHero('SLA de Apontamento', 'Prazo para apontar o próximo passo', 'O responsável precisa lançar a próxima situação dentro do prazo. Aqui está quem passou do prazo, para cobrança, separado por setor. Casos finalizados, cancelados ou perdas não entram.',
     [['Em atraso', at, 'passaram do prazo de apontamento'], ['Vencem hoje', hj, 'último dia para apontar'], ['No prazo', ok, 'ainda dentro do prazo'], ['Fora do SLA', base.filter(passCC).length-comSla.length, 'situações com prazo 0 ou sem regra (finalizados, cancelados e perdas já ficam de fora)', null, true]]);
 
@@ -4164,6 +4215,70 @@ function renderExtr(){
 function extrExport(){
   const l = extrItens(); if (!l.length){ toast('Nada para exportar.', {type:'warn'}); return; }
   exportCSV(l.map(i => ({ 'Status':i.estado, 'Cliente':i.t.cliente||'', 'NF':i.t.nf||'', 'Situação':i.t.tipo_devolucao||'', 'Transportadora':i.carr, 'Extravio reportado em':i.ini ? fmtD2(i.ini) : '', 'Busca até':i.fimBusca ? fmtD2(i.fimBusca) : '', 'Acatou em':i.aca ? fmtD2(i.aca) : '', 'Pagamento até':i.vencPag ? fmtD2(i.vencPag) : '', 'Dias úteis':i.dias==null ? '' : i.dias, 'Andamento':i.t.andamento||'' })), 'extravios_prazo');
+}
+// ================= MONITORAMENTO DE DEVOLUCOES LOJA (estrutura inicial) =================
+// Devolucoes feitas direto nas lojas: a Hello coleta na loja e leva ao nosso CD. Prazo de LOJA_PRAZO_DU dias uteis (do cadastro ate o recebimento no CD).
+// Fontes (a integrar): 1) planilha de devolucoes (clientes/produtos), 2) planilha da Hello (coletas), 3) validacao da Logistica (recebido no CD).
+// Por enquanto o cadastro e as datas sao manuais; quando as planilhas chegarem o cruzamento cliente + produto (Recurso) preenche sozinho.
+const LOJA_PRAZO_DU = 10;
+const LOJA_ST = { f:'', q:'' };
+const LOJA_DIV = { '':'Sem divergência', nao_localizado:'Item não localizado', coletado_nao_retornou:'Coletado e não chegou ao CD', outra:'Outra ocorrência' };
+function lojaItens(){
+  const hj = new Date(), hoje = new Date(hj.getFullYear(), hj.getMonth(), hj.getDate());
+  return Object.entries(typeof DB_CASES!=='undefined' ? DB_CASES : {}).filter(([id,d]) => id.startsWith('loja_') && !d.excluido).map(([id,d]) => {
+    const ab = extrData(d.aberto_em), col = extrData(d.coletado_em), rec = extrData(d.recebido_cd_em), fim = ab ? slaSomaDias(ab, LOJA_PRAZO_DU, true) : null;
+    let estado = 'AGUARDANDO', dias = null;
+    if (rec) estado = 'RECEBIDO';
+    else if (d.divergencia) estado = 'DIVERG';
+    else if (fim && hoje > fim){ estado = 'ATRASO'; dias = slaDifDias(fim, hoje, true); }
+    else if (col) estado = 'COLETADO';
+    if (fim && !rec && hoje <= fim) dias = slaDifDias(hoje, fim, true);
+    return { id, ...d, ab, col, rec, fim, estado, dias };
+  }).sort((a,b) => ({ ATRASO:0, DIVERG:1, AGUARDANDO:2, COLETADO:3, RECEBIDO:4 }[a.estado] - { ATRASO:0, DIVERG:1, AGUARDANDO:2, COLETADO:3, RECEBIDO:4 }[b.estado]) || String(b.aberto_em||'').localeCompare(String(a.aberto_em||'')));
+}
+function lojaBadge(){ const b = document.getElementById('bdg-loja'); if (!b) return; const n = lojaItens().filter(i => i.estado==='ATRASO' || i.estado==='DIVERG').length; b.textContent = n; b.classList.toggle('red', n>0); }
+function lojaSet(k, v){ if (k==='f') LOJA_ST.f = (LOJA_ST.f===v ? '' : v); else if (k==='q'){ LOJA_ST.q = norm(v).trim(); clearTimeout(_qT); _qT = setTimeout(renderLoja, 180); return; } renderLoja(); }
+function lojaGrava(id, campos){
+  if (!podeEditar()){ toast(msgSemEdicao(), {type:'warn'}); renderLoja(); return false; }
+  if (!DB){ toast('Entre com sua conta para gravar.', {type:'warn'}); return false; }
+  const antes = {}; Object.keys(campos).forEach(f => { antes[f] = (DB_CASES[id]||{})[f] === undefined ? null : DB_CASES[id][f]; });
+  UNDO.push({ ids:[id], antes:{ [id]:antes }, rotulo:'Devolução loja — ' + ((DB_CASES[id]||{}).cliente || id), em:Date.now(), por:CUR_EMAIL||'' }); undoSalva(); undoAtualiza();
+  DB.doc('cases/'+id).set(campos, true).catch(err => toast('Falha ao salvar: '+(err.code||err.message), {type:'err'}));
+  DB_CASES[id] = { ...(DB_CASES[id]||{}), ...campos }; scheduleRender(); return true;
+}
+function lojaData(id, campo, v){ const val = extrValidaData(v); if (val===null){ toast('Data inválida. Digite o ano completo (ex.: 04/11/2026).', {type:'warn'}); renderLoja(); return; } lojaGrava(id, { [campo]: val || null }); }
+function lojaNovo(){
+  const g = i => (document.getElementById(i)||{}).value || '', cliente = g('lj-cli').trim(), ab = extrValidaData(g('lj-ab')) || isoD(new Date());
+  if (!cliente){ toast('Informe o cliente.', {type:'warn'}); return; }
+  const id = 'loja_' + Date.now();
+  if (!podeEditar()){ toast(msgSemEdicao(), {type:'warn'}); return; } if (!DB){ toast('Entre com sua conta para gravar.', {type:'warn'}); return; }
+  const doc = { tipo:'loja', id, cliente, cpf:g('lj-cpf').trim()||null, nf:g('lj-nf').trim()||null, recurso:g('lj-rec').trim()||null, loja:g('lj-loja').trim()||null, aberto_em:ab, obs:g('lj-obs').trim()||null, criado_por:CUR_EMAIL||null, criado_em:isoNow() };
+  DB.doc('cases/'+id).set(doc, true).catch(err => toast('Falha ao salvar: '+(err.code||err.message), {type:'err'})); DB_CASES[id] = doc;
+  toast('Caso incluído. O prazo de ' + LOJA_PRAZO_DU + ' dias úteis já está contando.', {type:'ok'}); scheduleRender();
+}
+async function lojaRemove(id){ const ok = await askConfirm('Remover caso', '<p>O caso sai do monitoramento. Você pode desfazer logo em seguida.</p>', 'Remover'); if (ok) lojaGrava(id, { excluido:true }); }
+function renderLoja(){
+  const el = document.getElementById('panel-loja'); if (!el) return;
+  const ae = document.activeElement; if (ae && el.contains(ae) && /^(INPUT|TEXTAREA)$/.test(ae.tagName) && ae.type!=='button') return;
+  const todos = lojaItens(), c = e => todos.filter(i => i.estado===e).length, q = LOJA_ST.q;
+  const vis = todos.filter(i => (!LOJA_ST.f || i.estado===LOJA_ST.f) && (!q || norm([i.cliente,i.cpf,i.nf,i.recurso,i.loja].join(' ')).includes(q)));
+  const NOM = { AGUARDANDO:'Aguardando coleta', COLETADO:'Coletado, a caminho do CD', ATRASO:'Em atraso', DIVERG:'Divergência', RECEBIDO:'Recebido no CD' };
+  const hero = pwHero('Lojas', 'Monitoramento de Devoluções Loja', `Devoluções feitas direto nas lojas: a Hello coleta na loja e leva ao nosso CD em até ${LOJA_PRAZO_DU} dias úteis. Aqui acompanhamos o que está no prazo, o que atrasou e as divergências, até a Logística confirmar o recebimento no CD.`,
+    [['Em acompanhamento', todos.length - c('RECEBIDO'), 'ainda não recebidos no CD'], ['Aguardando coleta', c('AGUARDANDO'), 'dentro do prazo', "lojaSet('f','AGUARDANDO')"], ['Coletados', c('COLETADO'), 'a caminho do CD', "lojaSet('f','COLETADO')"], ['Em atraso', c('ATRASO'), `passaram de ${LOJA_PRAZO_DU} dias úteis`, "lojaSet('f','ATRASO')"], ['Divergências', c('DIVERG'), 'não localizado, coletado e não chegou…', "lojaSet('f','DIVERG')"], ['Recebidos no CD', c('RECEBIDO'), 'validados pela Logística', "lojaSet('f','RECEBIDO')"]], '');
+  const chip = k => `<button type="button" class="ind-ch${LOJA_ST.f===k?' on':''}${c(k)===0?' zero':''}" onclick="lojaSet('f','${k}')">${NOM[k]}<small>${c(k)}</small></button>`;
+  const st = i => ({ AGUARDANDO:`<span class="bdg b-grn">Aguardando coleta · ${i.dias==null?'—':i.dias+' d.u.'}</span>`, COLETADO:`<span class="bdg b-grn">Coletado · ${i.dias==null?'—':i.dias+' d.u.'}</span>`, ATRASO:`<span class="bdg b-red">Em atraso há ${i.dias} d.u.</span>`, DIVERG:'<span class="bdg b-amb">Divergência</span>', RECEBIDO:'<span class="bdg b-dk">Recebido no CD</span>' })[i.estado];
+  const idq = i => esc(String(i.id)), dt = (i, campo, val) => `<input type="date" class="fsel" min="2024-01-01" max="2035-12-31" value="${val||''}" onchange="lojaData('${idq(i)}','${campo}', this.value)">`;
+  const linha = i => `<tr><td>${st(i)}</td><td class="td-nome">${esc(i.cliente||'—')}</td><td class="td-nf">${esc(i.nf||i.cpf||'—')}</td><td class="mono" style="font-size:11px">${esc(i.recurso||'—')}</td><td style="font-size:11px">${esc(i.loja||'—')}</td>
+    <td>${dt(i,'aberto_em',i.aberto_em)}</td><td>${i.fim ? '<b>'+fmtD2(i.fim)+'</b>' : '—'}</td><td>${dt(i,'coletado_em',i.coletado_em)}</td><td>${dt(i,'recebido_cd_em',i.recebido_cd_em)}</td>
+    <td><select class="fsel" onchange="lojaGrava('${idq(i)}', { divergencia: this.value || null })">${Object.entries(LOJA_DIV).map(([k,n]) => `<option value="${k}"${(i.divergencia||'')===k?' selected':''}>${n}</option>`).join('')}</select></td>
+    <td style="font-size:11px;max-width:180px">${esc(i.obs||'')}</td><td><button class="btn-exp" type="button" title="Remover do monitoramento" onclick="lojaRemove('${idq(i)}')">✕</button></td></tr>`;
+  el.innerHTML = `<div class="pworld" id="ph-loja">${hero}</div>
+    <div class="extr-fluxo"><div><b>1 · Planilha de devoluções</b><span>Clientes e produtos que precisam voltar. Define quais casos entram neste fluxo. <i>A integrar.</i></span></div><i>+</i><div><b>2 · Planilha da Hello</b><span>Coletas realizadas na loja. Cruza cliente e produto (Recurso) com a planilha de devoluções. <i>A integrar.</i></span></div><i>+</i><div><b>3 · Validação da Logística</b><span>Confirma o recebimento no CD e finaliza o caso. <i>Por enquanto, pela data "Recebido no CD" abaixo.</i></span></div></div>
+    <div class="ind-f"><div class="ind-fr" style="border-top:none"><b>Novo caso</b><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input id="lj-cli" class="fsel" placeholder="Cliente *"><input id="lj-cpf" class="fsel" placeholder="CPF"><input id="lj-nf" class="fsel" placeholder="NF"><input id="lj-rec" class="fsel" placeholder="Recurso (produto)"><input id="lj-loja" class="fsel" placeholder="Loja"><input id="lj-ab" class="fsel" type="date" title="Data do cadastro/solicitação (início do prazo). Vazio = hoje"><input id="lj-obs" class="fsel" placeholder="Observação"><button class="btn-exp" type="button" onclick="lojaNovo()">+ Incluir</button></div></div>
+      <div class="ind-f-top"><input id="loja-q" placeholder="Buscar cliente, NF, CPF, recurso ou loja..." value="${esc(LOJA_ST.q)}" oninput="lojaSet('q',this.value)"><button class="btn-exp" type="button" onclick="LOJA_ST.f='';LOJA_ST.q='';renderLoja()" style="visibility:${(LOJA_ST.f||LOJA_ST.q)?'visible':'hidden'}">Limpar filtros</button></div>
+      <div class="ind-fr"><b>Etapa</b><div>${['AGUARDANDO','COLETADO','ATRASO','DIVERG','RECEBIDO'].map(chip).join('')}</div></div></div>
+    <div class="filters" style="margin:8px 0"><b style="font-size:13px">Casos</b><span class="fcnt">${vis.length} caso${vis.length!==1?'s':''}</span></div>
+    <div class="tbl-wrap"><div class="tbl-scroll"><table><thead><tr><th>Status</th><th>Cliente</th><th>NF / CPF</th><th>Recurso</th><th>Loja</th><th>Solicitado em</th><th>Prazo até (${LOJA_PRAZO_DU} d.u.)</th><th>Coletado pela Hello em</th><th>Recebido no CD em</th><th>Divergência</th><th>Observação</th><th></th></tr></thead><tbody>${vis.length ? vis.map(linha).join('') : '<tr><td colspan="12" style="padding:18px;color:var(--tx3)">Nenhum caso ainda. Inclua o primeiro acima: o prazo começa a contar na data da solicitação.</td></tr>'}</tbody></table></div></div>`;
 }
 function renderNR(){ ['ap','nr'].forEach(renderNRp); }
 function renderNRp(sc){
@@ -4373,7 +4488,7 @@ function histEstado(x){
   if (x.cancelada || /^cancelad/.test(k) || /(^|\s)cancelad/.test(an)) return 'Cancelado';
   if (x.__tipo==='coleta'){ if (x.recebidoCD) return 'Finalizado'; if (x.concluidoAuto) return 'Saiu da planilha'; return null; }
   if (x.grupo==='perdas') return 'Finalizado';   // perda = caso finalizado; os dados seguem alimentando a aba Perdas
-  if (sitClasseDe(sit)==='Finalizada' || /^finalizad/.test(an)) return 'Finalizado';
+  if (sitClasseDe(sit)==='Finalizada' || /^finalizad/.test(an) || andClasse(x)==='finalizada') return 'Finalizado';
   if (x.concluido_auto) return 'Saiu da planilha';
   return null;
 }
@@ -5018,6 +5133,7 @@ function openPerdaDetail(item){
     <dl>
       <dt>Cliente</dt><dd>${esc(item.cliente)}</dd>
       <dt>CPF</dt><dd class="mono">${esc(item.cpf)||'Não informado'}</dd>
+      <dt>Recurso (código do produto)</dt><dd class="mono">${esc(item.recurso)||'—'}</dd>
       <dt>Data da ocorrência</dt><dd class="mono">${item.data?item.data.toLocaleDateString('pt-BR'):'—'}</dd>
       <dt>Transportadora</dt><dd>${esc(item.carrier)}</dd>
       <dt>Estado / cidade</dt><dd>${esc(item.uf)||'—'} · ${esc(item.cidade)||'—'}</dd>
