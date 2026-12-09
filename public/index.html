@@ -2012,7 +2012,7 @@ function mostrarOcultos(){
      <p style="margin-top:10px;color:var(--tx3)">Regras: status começando com "OK", contendo "conferida/conferência", "cancel/canc" ou "cobrança realizada".</p>`, 'Fechar');
 }
 let AUTH_DONE = false;
-const BUILD = '20261209-150000';   // trocado a cada publicacao; abas abertas avisam quando ha versao nova
+const BUILD = '20261209-170000';   // trocado a cada publicacao; abas abertas avisam quando ha versao nova
 let CUR_EMAIL = '', CUR_UID = '';
 const SUPER_ADMINS = ['admin1@abracadabra.com.br'];   // administradores de origem (tambem nas regras do banco)
 let PERFIL = null, USUARIOS = [], _perfilSub = false, _admSub = false;
@@ -3171,26 +3171,56 @@ document.getElementById('login-pass').addEventListener('keydown', e => { if (e.k
 async function initDb(interactive){
   try{ await _initDb(interactive); } finally { AUTH_DONE = true; renderBanner(); }
 }
+// ---- entrada pelo Natasha: quem ja entrou no Natasha (admin ou Relacionamento) nao digita senha de novo ----
+// O Natasha responde so ao painel aberto dentro dele; fora do Natasha vale o login normal por e-mail.
+const NATASHA_ORIGENS = ['https://painel-abra-logistica.web.app', 'https://painel-abra-logistica.firebaseapp.com', 'http://localhost:8861'];
+let NAT_SESSAO = null;
+function natashaPedeSessao(){
+  return new Promise(resolve => {
+    if (window.parent === window){ resolve(null); return; }
+    let feito = false;
+    const fim = v => { if (feito) return; feito = true; window.removeEventListener('message', on); resolve(v); };
+    const on = e => { if (e.source !== window.parent || !NATASHA_ORIGENS.includes(e.origin)) return; const d = e.data;
+      if (d && d.tipo==='natasha-sessao' && (d.papel==='admin' || d.papel==='pedidos')) fim({ papel:d.papel, usuario:String(d.usuario || d.papel).toLowerCase().replace(/[^a-z0-9._-]/g,'') || d.papel }); };
+    window.addEventListener('message', on);
+    try { window.parent.postMessage({ tipo:'devol-pronto' }, '*'); } catch(e){}
+    setTimeout(() => fim(null), 4000);
+  });
+}
+function iniciaPerfilNatasha(){
+  document.getElementById('contaBox').style.display = 'none';
+  const adm = NAT_SESSAO.papel==='admin';
+  PERFIL = { papel:'usuario', ativo:true, natasha:true, abas: adm ? ['*'] : PRESETS.relacionamento.abas.slice(), editar:true, importar:false, editarAbas: adm ? null : EDIT_ABAS_REL };
+  aplicaPerfil(); scheduleRender();
+}
 async function _initDb(interactive){
   const statusEl = document.getElementById('dbStatus');
   try{
     const { authMod, auth, db, fsMod, storage, stMod } = await loadFirebase();
 
-    const currentUser = await new Promise(resolve => {
+    let currentUser = await new Promise(resolve => {
       const unsub = authMod.onAuthStateChanged(auth, u => { unsub(); resolve(u); });
     });
+    let nat = null;
+    if (!currentUser || currentUser.isAnonymous){ nat = await natashaPedeSessao(); }
+    if (currentUser && currentUser.isAnonymous && !nat){ await authMod.signOut(auth); currentUser = null; }   // sessao anonima so vale dentro do Natasha
+    if (!currentUser && nat){
+      try { currentUser = (await authMod.signInAnonymously(auth)).user; }
+      catch(e){ console.warn('entrada pelo Natasha indisponivel', e); nat = null; }
+    }
     if (!currentUser){
       showLoginBox('Faça login para acessar o banco.');
       return;
     }
-    if (!currentUser.email || !currentUser.email.endsWith('@abracadabra.com.br')){
+    NAT_SESSAO = (currentUser.isAnonymous && nat) ? nat : null;
+    if (!NAT_SESSAO && (!currentUser.email || !currentUser.email.endsWith('@abracadabra.com.br'))){
       await authMod.signOut(auth);
       showLoginBox('Acesso restrito a contas @abracadabra.com.br.');
       return;
     }
 
     hideLoginBox();
-    CUR_EMAIL = currentUser.email || '';
+    CUR_EMAIL = NAT_SESSAO ? (NAT_SESSAO.usuario + '@natasha') : (currentUser.email || '');
     DB = makeFirestoreShim(db, fsMod);
     ASSETS = makeStorageShim(storage, stMod);
     CUR_UID = currentUser.uid || '';
@@ -3204,7 +3234,7 @@ async function _initDb(interactive){
     return;
   }
   if (statusEl) statusEl.innerHTML = 'Conectado — importações ficam salvas para todos.';
-  if (!_perfilSub){ _perfilSub = true; iniciaPerfil(); }
+  if (!_perfilSub){ _perfilSub = true; NAT_SESSAO ? iniciaPerfilNatasha() : iniciaPerfil(); }
   if (_casesSub) return;
   _casesSub = true;
 

@@ -355,3 +355,7 @@ Limites: a restrição por aba, editar e importar vale na tela; o banco bloqueia
 
 ## Login em janela (09/12/2026)
 - "Entrar" abre uma janela no centro da tela (antes o formulário ficava escondido no fim do menu lateral, o que parecia que nada acontecia, principalmente dentro da aba do Natasha). Erros de login aparecem em destaque. O login do painel é o e-mail @abracadabra.com.br cadastrado nele, à parte do login do Natasha.
+
+## Entrada pelo Natasha sem segunda senha (09/12/2026)
+- Dentro da aba Devoluções do Natasha, o painel pede a sessão ao Natasha (postMessage, só das origens do Natasha) e entra com sessão anônima do Firebase, já com o perfil certo: admin do Natasha vê tudo (menos Administração); Relacionamento (`pedidos`) recebe o perfil Relacionamento. Fora do Natasha, continua o login por e-mail.
+- Depende de: (1) ativar o login Anônimo no Firebase Authentication do projeto abra-devolucoes; (2) publicar o firestore.rules novo (sessão anônima lê casos/config/imports e só altera campos de tratativa; importar, apagar, config e usuários continuam só @abracadabra.com.br). Sem isso, o painel cai no login normal.
