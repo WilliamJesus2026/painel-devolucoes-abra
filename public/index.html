@@ -70,6 +70,17 @@ body{font-family:-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;background:
 .login-input{width:100%;padding:7px 9px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.06);color:#fff;font-size:11.5px;outline:none}
 .login-input::placeholder{color:rgba(255,255,255,.35)}
 .login-input:focus{border-color:var(--acc)}
+#loginOv{display:none;position:fixed;inset:0;background:rgba(2,6,23,.62);z-index:9998;backdrop-filter:blur(3px)}
+.login-t,.login-d,.login-x{display:none}
+.login-err{font-size:10px;color:var(--red);margin-top:5px}
+body.login-modal #loginOv{display:block}
+body.login-modal #loginBox{display:block!important;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(400px,92vw);z-index:9999;margin:0!important;background:#0f172a;color:#fff;border:1px solid rgba(255,255,255,.18);border-radius:18px;padding:24px 24px 20px;box-shadow:0 30px 80px rgba(0,0,0,.65)}
+body.login-modal .login-t{display:flex;align-items:center;font-size:17px;font-weight:800;margin-bottom:6px}
+body.login-modal .login-x{display:inline-grid;margin-left:auto;background:none;border:0;color:rgba(255,255,255,.6);font-size:16px;cursor:pointer}
+body.login-modal .login-d{display:block;font-size:12px;color:rgba(255,255,255,.7);line-height:1.5;margin-bottom:12px}
+body.login-modal .login-input{font-size:14px;padding:11px 12px;border-radius:10px}
+body.login-modal #loginBox .btn-exp{font-size:14px;padding:11px;border-radius:10px;background:var(--acc);color:#fff;border-color:var(--acc)}
+body.login-modal .login-err{font-size:13px;font-weight:700;margin-top:10px;padding:8px 10px;border-radius:8px;background:rgba(220,38,38,.18)}
 
 /* LAYOUT */
 .layout{display:grid;grid-template-columns:220px 1fr;min-height:100vh}
@@ -816,11 +827,14 @@ body.natal #dash-hero{margin-top:46px}
     <div id="dbStatus" style="font-size:10px;color:rgba(255,255,255,.55);margin-top:8px;line-height:1.5"></div>
     <div id="contaBox" style="display:none;margin-top:6px;font-size:10.5px;color:rgba(255,255,255,.7)"><div id="contaNome" style="margin-bottom:5px"></div><div style="display:flex;gap:6px"><button class="btn-exp" type="button" onclick="trocarSenha()" style="flex:1;justify-content:center">Trocar senha</button><button class="btn-exp" type="button" onclick="sair()" style="flex:1;justify-content:center">Trocar de usuário</button></div></div>
     <div id="ocultosBox" style="display:none;margin-top:8px"><button class="btn-exp" id="ocultosBtn" type="button" onclick="mostrarOcultos()" style="width:100%;justify-content:center"></button></div>
+    <div id="loginOv" onclick="fechaLogin()"></div>
     <div id="loginBox" style="display:none;margin-top:8px">
+      <div class="login-t">Entrar no Painel de Devoluções<button type="button" class="login-x" onclick="fechaLogin()" aria-label="Fechar">✕</button></div>
+      <div class="login-d">Use o e-mail @abracadabra.com.br e a senha do Painel de Devoluções (é um cadastro à parte do login do Natasha).</div>
       <input type="email" id="login-email" placeholder="seu.email@abracadabra.com.br" class="login-input" autocomplete="username">
       <input type="password" id="login-pass" placeholder="Senha" class="login-input" autocomplete="current-password" style="margin-top:6px">
       <button class="btn-exp" style="width:100%;justify-content:center;margin-top:6px" onclick="doLogin()" type="button">Entrar</button>
-      <div id="login-err" style="font-size:10px;color:var(--red);margin-top:5px;display:none"></div>
+      <div id="login-err" class="login-err" style="display:none"></div>
     </div>
   </div>
 </aside>
@@ -1998,7 +2012,7 @@ function mostrarOcultos(){
      <p style="margin-top:10px;color:var(--tx3)">Regras: status começando com "OK", contendo "conferida/conferência", "cancel/canc" ou "cobrança realizada".</p>`, 'Fechar');
 }
 let AUTH_DONE = false;
-const BUILD = '20261202-120000';   // trocado a cada publicacao; abas abertas avisam quando ha versao nova
+const BUILD = '20261209-150000';   // trocado a cada publicacao; abas abertas avisam quando ha versao nova
 let CUR_EMAIL = '', CUR_UID = '';
 const SUPER_ADMINS = ['admin1@abracadabra.com.br'];   // administradores de origem (tambem nas regras do banco)
 let PERFIL = null, USUARIOS = [], _perfilSub = false, _admSub = false;
@@ -2047,10 +2061,16 @@ function renderBanner(){
     el.innerHTML = '<span><b>Nenhum dado ainda.</b> Arraste o arquivo do Innovaro (Coleta Reversa ou Tratativas) para qualquer lugar da tela, ou use "Importar arquivo" na barra lateral.</span>';
   } else el.className='';
 }
-function focusLogin(){
-  const i = document.getElementById('login-email');
-  if (i){ i.scrollIntoView({block:'center'}); i.focus(); }
+function focusLogin(){   // abre o login numa janela no centro da tela (antes ficava escondido no fim do menu lateral)
+  const box = document.getElementById('loginBox'), ov = document.getElementById('loginOv');
+  if (ov && ov.parentElement!==document.body) document.body.appendChild(ov);   // fora do menu lateral, para ficar acima de todo o conteudo
+  if (box && box.parentElement!==document.body) document.body.appendChild(box);
+  if (box) box.style.display = 'block';
+  document.body.classList.add('login-modal');
+  const i = document.getElementById('login-email'); if (i) setTimeout(() => i.focus(), 50);
 }
+function fechaLogin(){ document.body.classList.remove('login-modal'); }
+document.addEventListener('keydown', e => { if (e.key==='Escape') fechaLogin(); });
 
 // ================= FILTRO POR COLUNA EM TODAS AS TABELAS DE CASOS (igual ao Excel) =================
 // Cada tabela de casos (tem coluna Cliente) ganha uma setinha ▾ no cabecalho de cada coluna. Ela abre a lista de valores da coluna (com busca e contagem);
@@ -3118,6 +3138,7 @@ function showLoginBox(msg){
   if (box) box.style.display = 'block';
 }
 function hideLoginBox(){
+  fechaLogin();
   const box = document.getElementById('loginBox');
   if (box) box.style.display = 'none';
 }
