@@ -2012,7 +2012,7 @@ function mostrarOcultos(){
      <p style="margin-top:10px;color:var(--tx3)">Regras: status começando com "OK", contendo "conferida/conferência", "cancel/canc" ou "cobrança realizada".</p>`, 'Fechar');
 }
 let AUTH_DONE = false;
-const BUILD = '20261210-120000';   // trocado a cada publicacao; abas abertas avisam quando ha versao nova
+const BUILD = '20261210-150000';   // trocado a cada publicacao; abas abertas avisam quando ha versao nova
 let CUR_EMAIL = '', CUR_UID = '';
 const SUPER_ADMINS = ['admin1@abracadabra.com.br'];   // administradores de origem (tambem nas regras do banco)
 let PERFIL = null, USUARIOS = [], _perfilSub = false, _admSub = false;
@@ -4387,7 +4387,9 @@ function ljClasse(r, hoje, somaDU, difDU){
 }
 
 let LOJA_COB = null;   // semanas com Faturas carregadas (config/loja_hello): sem isso nao da para dizer que "nao consta no Faturas"
-const LOJA_ST = { f:'', q:'', sel:new Set() };
+const LOJA_ST = { f:'', q:'', sel:new Set(), aba:'ctl' };
+const lojaPodeImportar = () => (podeImportar() && !NAT_SESSAO) || (!!NAT_SESSAO && NAT_SESSAO.papel==='admin');   // admin pelo e-mail ou admin do Natasha
+function lojaAba(k){ LOJA_ST.aba = k; renderLoja(); }
 const LJ_ORD = { DIVERGENCIA:0, AG_COBRANCA:1, EM_COBRANCA:2, VENCIDO:3, PROXIMA:4, VERIFICAR:5, DENTRO:6, SEM_FATURAS:7, CONCLUIDA:8 };
 const LJ_CRUZ = { ambos:['Acompanhamento + Faturas','b-grn'], so_entrega:['Faturas só com a entrega (sem CT-e de devolução)','b-red'], nome_diferente:['NF no Faturas com outro nome','b-red'], sem_registro:['Não consta nas Faturas','b-red'], sem_periodo:['Sem Faturas carregadas no período','b-dk'], manual:['Cadastro manual','b-dk'] };
 const lojaIso = v => { const m = v && /^(\d{4})-(\d{2})-(\d{2})/.exec(v); return m ? new Date(+m[1], +m[2]-1, +m[3]) : null; };
@@ -4513,11 +4515,11 @@ function renderLoja(){
     <td>${cruzTd(r)}</td><td class="mono" style="font-size:11px">${esc(r.fa_cte||'—')}</td><td>${r.fa_emissao ? fmtD2(lojaIso(r.fa_emissao)) : '—'}</td><td>${r.fa_frete!=null ? 'R$ '+Number(r.fa_frete).toLocaleString('pt-BR',{minimumFractionDigits:2}) : '—'}</td>
     <td>${sel(r,'receb_status',['Pendente','Recebido'],r.receb_status).replace('<option value=""></option>','')}</td><td>${dt(r,'recebido_cd_em',r.recebido_cd_em)}</td><td>${tx(r,'receb_obs','Observação da Logística')}</td>
     <td>${sel(r,'cobr_status',LJ_COBR_STATUS,r.cobr_status)}</td><td>${dt(r,'cobr_em',r.cobr_em)}</td><td>${tx(r,'cobr_retorno','Retorno da Hello')}</td><td>${tx(r,'cobr_obs','Última tratativa')}</td></tr>`;
-  const pode = podeImportar() && !NAT_SESSAO;
+  const pode = lojaPodeImportar(), keep = document.getElementById('lj-pane-imp');   // a area de importacao nao e redesenhada (senao perderia os arquivos escolhidos)
   el.innerHTML = `<div class="pworld" id="ph-loja">${hero}</div>
-    ${pode ? `<details class="ind-f" style="margin-bottom:12px"><summary style="cursor:pointer;font-size:12.5px;font-weight:700">Importar relatórios da Hello</summary><div style="margin-top:10px;display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end;font-size:12px">
-      <label>Acompanhamento de devolução (xlsx)<br><input type="file" id="lj-f-ac" accept=".xlsx,.xlsm"></label><label>Relatórios de Faturas da Hello (xlsx, vários de uma vez)<br><input type="file" id="lj-f-fat" accept=".xlsx,.xlsm" multiple></label><button class="btn-exp" type="button" onclick="lojaPreparaImport()">Ler e cruzar</button></div>
-      <div id="lj-imp-st" class="ind-sub" style="margin-top:8px"></div><div class="ind-sub">Cruza <b>Nota Fiscal x Nome do cliente</b>. Do Faturas entram CT-e, valor do frete/comissão e emissão; do Acompanhamento, a data de envio. Registros e confirmações já feitos pela Logística não são alterados.</div></details>` : ''}
+<div class="ind-f" style="display:flex;gap:8px;align-items:center;margin-bottom:12px"><button type="button" class="ind-ch${LOJA_ST.aba==='ctl'?' on':''}" onclick="lojaAba('ctl')">Controle das devoluções</button><button type="button" class="ind-ch${LOJA_ST.aba==='imp'?' on':''}" onclick="lojaAba('imp')">⭱ Importar relatórios da Hello</button></div>
+    <div id="lj-pane-imp"></div>
+    <div id="lj-pane-ctl">
     <div class="extr-fluxo"><div><b>Acompanhamento</b><span>Cliente, NF, quantidade e <b>data de envio</b>: define o prazo de ${LJ_PRAZO_DU} dias úteis da Hello.</span></div><i>×</i><div><b>Faturas Hello</b><span>Mostra se a Hello registrou a devolução: <b>CT-e</b>, <b>frete/comissão</b> e <b>emissão</b>. Sem CT-e de devolução = divergência para a Logística analisar (não é extravio).</span></div><i>→</i><div><b>Logística</b><span>Confirma o <b>recebimento no CD</b> e conduz a <b>cobrança</b> à Hello. Só a confirmação conclui.</span></div></div>
     <div class="ind-f"><div class="ind-f-top"><input id="loja-q" placeholder="Buscar cliente, NF ou CT-e..." value="${esc(LOJA_ST.q)}" oninput="lojaSet('q',this.value)"><button class="btn-exp" type="button" onclick="LOJA_ST.f='';LOJA_ST.q='';renderLoja()" style="visibility:${(LOJA_ST.f||LOJA_ST.q)?'visible':'hidden'}">Limpar filtros</button></div>
       <div class="ind-fr"><b>Classificação</b><div>${['DIVERGENCIA','AG_COBRANCA','EM_COBRANCA','VENCIDO','PROXIMA','VERIFICAR','DENTRO','SEM_FATURAS','CONCLUIDA'].map(chip).join('')}</div></div></div>
@@ -4527,7 +4529,18 @@ function renderLoja(){
       <tr style="font-size:10px"><th colspan="2"></th><th colspan="5" style="background:rgba(14,165,233,.18)">ACOMPANHAMENTO</th><th colspan="4" style="background:rgba(139,92,246,.18)">FATURAS HELLO</th><th colspan="3" style="background:rgba(22,163,74,.18)">LOGÍSTICA — RECEBIMENTO NO CD</th><th colspan="4" style="background:rgba(234,88,12,.18)">COBRANÇA À HELLO</th></tr>
       <tr><th></th><th>Classificação</th><th>NF</th><th>Cliente</th><th>Vol.</th><th>Data de envio</th><th>Prazo (${LJ_PRAZO_DU} d.u.)</th><th>Cruzamento</th><th>CT-e</th><th>Emissão</th><th>Frete/comissão</th><th>Status</th><th>Data do recebimento</th><th>Observações</th><th>Status da cobrança</th><th>Data da cobrança</th><th>Retorno da transportadora</th><th>Última tratativa</th></tr></thead>
       <tbody>${vis.length ? vis.slice(0, CAP(400)).map(linha).join('') + capNota(vis.length) : '<tr><td colspan="18" style="padding:18px;color:var(--tx3)">Nenhuma devolução neste filtro. Importe o Acompanhamento e os relatórios de Faturas da Hello (acima).</td></tr>'}</tbody></table></div></div>
-    <details class="ind-f" style="margin-top:14px"><summary style="cursor:pointer;font-size:12px;font-weight:700">Cadastro manual de uma devolução</summary><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px"><input id="lj-cli" class="fsel" placeholder="Cliente *"><input id="lj-cpf" class="fsel" placeholder="CPF"><input id="lj-nf" class="fsel" placeholder="NF"><input id="lj-rec" class="fsel" placeholder="Recurso (produto)"><input id="lj-loja" class="fsel" placeholder="Loja"><input id="lj-ab" class="fsel" type="date" title="Data de envio (início do prazo). Vazio = hoje"><input id="lj-obs" class="fsel" placeholder="Observação"><button class="btn-exp" type="button" onclick="lojaNovo()">+ Incluir</button></div></details>`;
+    <details class="ind-f" style="margin-top:14px"><summary style="cursor:pointer;font-size:12px;font-weight:700">Cadastro manual de uma devolução</summary><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px"><input id="lj-cli" class="fsel" placeholder="Cliente *"><input id="lj-cpf" class="fsel" placeholder="CPF"><input id="lj-nf" class="fsel" placeholder="NF"><input id="lj-rec" class="fsel" placeholder="Recurso (produto)"><input id="lj-loja" class="fsel" placeholder="Loja"><input id="lj-ab" class="fsel" type="date" title="Data de envio (início do prazo). Vazio = hoje"><input id="lj-obs" class="fsel" placeholder="Observação"><button class="btn-exp" type="button" onclick="lojaNovo()">+ Incluir</button></div></details></div>`;
+  const novo = document.getElementById('lj-pane-imp');
+  if (keep && novo){ keep.style.display = LOJA_ST.aba==='imp' ? '' : 'none'; novo.replaceWith(keep); }
+  else if (novo){ novo.innerHTML = lojaImpHtml(pode); novo.style.display = LOJA_ST.aba==='imp' ? '' : 'none'; }
+  const ctl = document.getElementById('lj-pane-ctl'); if (ctl) ctl.style.display = LOJA_ST.aba==='ctl' ? '' : 'none';
+}
+function lojaImpHtml(pode){
+  if (!pode) return `<div class="ind-f"><b>Importação disponível só para administradores.</b><div class="ind-sub" style="margin-top:6px">Entre como administrador (no Natasha ou direto no painel, com o e-mail @abracadabra.com.br) para importar o Acompanhamento e as Faturas da Hello.</div></div>`;
+  return `<div class="ind-f"><div style="font-size:15px;font-weight:800;margin-bottom:6px">Importar relatórios da Hello</div>
+    <div class="ind-sub" style="margin-bottom:12px">1) Escolha o <b>Acompanhamento de devolução</b> (xlsx). 2) Escolha <b>todos os relatórios de Faturas</b> da Hello de uma vez (segure Ctrl para marcar vários). 3) Clique em <b>Ler e cruzar</b>, confira o resumo e então <b>Salvar no painel</b>. O cruzamento é por <b>Nota Fiscal x Nome do cliente</b>; o que a Logística já preencheu não é alterado.</div>
+    <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:flex-end;font-size:12.5px"><label><b>Acompanhamento de devolução</b><br><input type="file" id="lj-f-ac" accept=".xlsx,.xlsm"></label><label><b>Relatórios de Faturas da Hello</b> (vários)<br><input type="file" id="lj-f-fat" accept=".xlsx,.xlsm" multiple></label><button class="btn-exp" type="button" onclick="lojaPreparaImport()" style="padding:9px 16px">Ler e cruzar</button></div>
+    <div id="lj-imp-st" class="ind-sub" style="margin-top:12px"></div></div>`;
 }
 function renderNR(){ ['ap','nr'].forEach(renderNRp); }
 function renderNRp(sc){

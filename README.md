@@ -369,3 +369,5 @@ A aba "Devoluções Loja" virou o controle completo das devoluções que as loja
 - **Divergências** (não consta nas Faturas, só a entrega no Faturas, NF com outro nome) não são tratadas como extravio. Cobrança à Hello: status, data, retorno e última tratativa.
 - **Logística:** status do recebimento, data e observações por devolução, e confirmação em lote (seleção de vários).
 - Núcleo do cruzamento testado com os arquivos reais (288 envios x ~6.500 CT-es): 224 casados, 9 com outro nome, 8 sem registro, 6 só entrega, 41 em semanas sem Faturas carregadas.
+
+- Devoluções de loja: nova sub-aba **"Importar relatórios da Hello"** dentro da própria aba (ao lado de "Controle das devoluções"). Disponível para admin pelo e-mail e para o **admin do Natasha** (entrada anônima; precisa das regras novas: escrever só `cases/loja_*` e `config/loja_hello`). Relacionamento não importa.

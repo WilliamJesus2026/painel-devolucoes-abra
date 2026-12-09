@@ -39,7 +39,7 @@ service cloud.firestore {
     match /cases/{caseId} {
       allow read: if (isAbraUser() && !bloqueado()) || isNatasha();
       allow create: if isAbraUser() || (isNatasha() && caseId.matches('loja_.*'));
-      allow update: if isAbraUser() || (isNatasha() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(camposNatasha()));
+      allow update: if isAbraUser() || (isNatasha() && caseId.matches('loja_.*')) || (isNatasha() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(camposNatasha()));   // devolucoes de loja: o admin do Natasha tambem importa os relatorios da Hello
       allow delete: if isAbraUser();
     }
     match /imports/{importId} {
@@ -48,7 +48,7 @@ service cloud.firestore {
     }
     match /config/{configId} {
       allow read: if (isAbraUser() && !bloqueado()) || isNatasha();
-      allow write: if isAbraUser();
+      allow write: if isAbraUser() || (isNatasha() && configId == 'loja_hello');   // cobertura dos relatorios de Faturas da Hello
     }
     match /usuarios/{uid} {
       allow read: if isAbraUser() && (request.auth.uid == uid || isAdmin());
