@@ -20,16 +20,33 @@ service cloud.firestore {
 
     // leitura exige conta ativa; escrita fica so com o dominio (importacoes gravam centenas de documentos por lote,
     // por isso a regra de escrita nao consulta o perfil)
+    // ---- entrada pelo Natasha (sem segunda senha): sessao anonima aberta pelo painel dentro do Natasha ----
+    // Le os casos e so altera os campos de tratativa (andamento, motivo, previsao, datas, extravio, lojas).
+    // Importar, apagar, mexer em configuracao e em usuarios continua so com conta @abracadabra.com.br.
+    function isNatasha() {
+      return request.auth != null && request.auth.token.firebase.sign_in_provider == 'anonymous';
+    }
+    function camposNatasha() {
+      return ['andamento','andamento_em','andamento_por','andamento_origem','andamento_hist','alt_hist',
+              'motivo_pend','motivo_pend_em','motivo_pend_por','motivo_apont','motivo_apont_em',
+              'previsao_coleta','previsao_coleta_em','previsao_origem','status_manual','protocolo_hello',
+              'recebido_cd_em','recolhido_em',
+              'extravio_inicio_em','extravio_acatado_em','extravio_status','extravio_liquidado_em','extravio_cobrado_em','extravio_transportadora',
+              'aberto_em','coletado_em','divergencia','obs','excluido',
+              'protocolo_hello_em','status_manual_em','status_manual_por','motivo_manual'];
+    }
     match /cases/{caseId} {
-      allow read: if isAbraUser() && !bloqueado();
-      allow write: if isAbraUser();
+      allow read: if (isAbraUser() && !bloqueado()) || isNatasha();
+      allow create: if isAbraUser() || (isNatasha() && caseId.matches('loja_.*'));
+      allow update: if isAbraUser() || (isNatasha() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(camposNatasha()));
+      allow delete: if isAbraUser();
     }
     match /imports/{importId} {
-      allow read: if isAbraUser() && !bloqueado();
+      allow read: if (isAbraUser() && !bloqueado()) || isNatasha();
       allow write: if isAbraUser();
     }
     match /config/{configId} {
-      allow read: if isAbraUser() && !bloqueado();
+      allow read: if (isAbraUser() && !bloqueado()) || isNatasha();
       allow write: if isAbraUser();
     }
     match /usuarios/{uid} {

@@ -2012,7 +2012,7 @@ function mostrarOcultos(){
      <p style="margin-top:10px;color:var(--tx3)">Regras: status começando com "OK", contendo "conferida/conferência", "cancel/canc" ou "cobrança realizada".</p>`, 'Fechar');
 }
 let AUTH_DONE = false;
-const BUILD = '20261209-170000';   // trocado a cada publicacao; abas abertas avisam quando ha versao nova
+const BUILD = '20261209-181500';   // trocado a cada publicacao; abas abertas avisam quando ha versao nova
 let CUR_EMAIL = '', CUR_UID = '';
 const SUPER_ADMINS = ['admin1@abracadabra.com.br'];   // administradores de origem (tambem nas regras do banco)
 let PERFIL = null, USUARIOS = [], _perfilSub = false, _admSub = false;
@@ -2055,7 +2055,7 @@ function renderBanner(){
   if (!AUTH_DONE){ el.className=''; return; }
   if (!DB){
     el.className='on';
-    el.innerHTML = '<span><b>Você não está conectado.</b> Os números abaixo estão zerados porque os dados só carregam depois do login.</span><button class="btn-exp" type="button" onclick="focusLogin()">Entrar</button>';
+    el.innerHTML = '<span><b>Você não está conectado.</b> Os números abaixo estão zerados porque os dados só carregam depois do login.' + (NAT_ERRO ? '<br><small>A entrada automática pelo Natasha não funcionou (' + esc(NAT_ERRO) + '): falta ativar o login anônimo no Firebase (Authentication › Sign-in method › Anônimo). Enquanto isso, entre com o e-mail @abracadabra.com.br.</small>' : '') + '</span><button class="btn-exp" type="button" onclick="focusLogin()">Entrar</button>';
   } else if (FIRST_SNAPSHOT && total===0){
     el.className='on';
     el.innerHTML = '<span><b>Nenhum dado ainda.</b> Arraste o arquivo do Innovaro (Coleta Reversa ou Tratativas) para qualquer lugar da tela, ou use "Importar arquivo" na barra lateral.</span>';
@@ -3174,7 +3174,7 @@ async function initDb(interactive){
 // ---- entrada pelo Natasha: quem ja entrou no Natasha (admin ou Relacionamento) nao digita senha de novo ----
 // O Natasha responde so ao painel aberto dentro dele; fora do Natasha vale o login normal por e-mail.
 const NATASHA_ORIGENS = ['https://painel-abra-logistica.web.app', 'https://painel-abra-logistica.firebaseapp.com', 'http://localhost:8861'];
-let NAT_SESSAO = null;
+let NAT_SESSAO = null, NAT_ERRO = '';
 function natashaPedeSessao(){
   return new Promise(resolve => {
     if (window.parent === window){ resolve(null); return; }
@@ -3206,7 +3206,7 @@ async function _initDb(interactive){
     if (currentUser && currentUser.isAnonymous && !nat){ await authMod.signOut(auth); currentUser = null; }   // sessao anonima so vale dentro do Natasha
     if (!currentUser && nat){
       try { currentUser = (await authMod.signInAnonymously(auth)).user; }
-      catch(e){ console.warn('entrada pelo Natasha indisponivel', e); nat = null; }
+      catch(e){ console.warn('entrada pelo Natasha indisponivel', e); NAT_ERRO = e.code || e.message || 'erro'; nat = null; }
     }
     if (!currentUser){
       showLoginBox('Faça login para acessar o banco.');
