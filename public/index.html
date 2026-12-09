@@ -1406,7 +1406,7 @@ const TITLES = {
   dash:'Dashboard', at:'Atrasadas', ri:'Em risco', em:'No prazo', rea:'Coleta realizada — aguardando CD',
   'col-all':'Coleta Reversa — Todos', trat:'Tratativas por grupo',
   regiao:'Atrasos por região', hist:'Histórico', tipos:'Tipos de devolução',
-  colsla:'SLA Transportadora — prazo de coleta até o CD', ind:'Controle de Situações', sla:'SLA de Apontamento', adm:'Usuários e acessos', media:'Média e cruzamento', 'nr-ap':'Transportadora a pagar', 'nr-nr':'Produto não retornou', extr:'Extravios — busca e indenização', loja:'Monitoramento de Devoluções Loja', perdas:'Perdas — Panorama', 'p-cli':'Perdas Cliente', 'p-trp':'Perdas Transportadora'
+  colsla:'SLA Transportadora — prazo de coleta até o CD', ind:'Controle de Situações', sla:'SLA de Apontamento', adm:'Usuários e acessos', media:'Média e cruzamento', 'nr-ap':'Transportadora a pagar', 'nr-nr':'Produto não retornou', extr:'Extravios — busca e indenização', loja:'Devoluções de loja — Hello', perdas:'Perdas — Panorama', 'p-cli':'Perdas Cliente', 'p-trp':'Perdas Transportadora'
 };
 function ir(id){
   if (!podeAba(id)){ toast('Você não tem acesso a esta aba.', {type:'warn'}); return; }
@@ -2012,7 +2012,7 @@ function mostrarOcultos(){
      <p style="margin-top:10px;color:var(--tx3)">Regras: status começando com "OK", contendo "conferida/conferência", "cancel/canc" ou "cobrança realizada".</p>`, 'Fechar');
 }
 let AUTH_DONE = false;
-const BUILD = '20261209-190000';   // trocado a cada publicacao; abas abertas avisam quando ha versao nova
+const BUILD = '20261210-120000';   // trocado a cada publicacao; abas abertas avisam quando ha versao nova
 let CUR_EMAIL = '', CUR_UID = '';
 const SUPER_ADMINS = ['admin1@abracadabra.com.br'];   // administradores de origem (tambem nas regras do banco)
 let PERFIL = null, USUARIOS = [], _perfilSub = false, _admSub = false;
@@ -3247,6 +3247,7 @@ async function _initDb(interactive){
   }, err => { console.warn('cases onSnapshot error', err); toast('Falha ao ler o banco: ' + (err.code||err.message), {type:'err'}); });
 
   DB.collection('config').onSnapshot(snap => {
+    const lh = snap.docs.find(x => x.id==='loja_hello'); if (lh && lh.data().cob){ LOJA_COB = lh.data().cob; }
     const d = snap.docs.find(x => x.id==='sla_situacoes');
     const sa = snap.docs.find(x => x.id==='sla_apontamento');
     if (sa && typeof sa.data().soMudanca==='boolean'){ SLA_SO_MUDANCA = sa.data().soMudanca; _slaVer = -1; scheduleRender(); }
@@ -4267,28 +4268,138 @@ function extrExport(){
   const l = extrItens(); if (!l.length){ toast('Nada para exportar.', {type:'warn'}); return; }
   exportCSV(l.map(i => ({ 'Status':i.estado, 'Cliente':i.t.cliente||'', 'NF':i.t.nf||'', 'Situação':i.t.tipo_devolucao||'', 'Transportadora':i.carr, 'Extravio reportado em':i.ini ? fmtD2(i.ini) : '', 'Busca até':i.fimBusca ? fmtD2(i.fimBusca) : '', 'Acatou em':i.aca ? fmtD2(i.aca) : '', 'Pagamento até':i.vencPag ? fmtD2(i.vencPag) : '', 'Dias úteis':i.dias==null ? '' : i.dias, 'Andamento':i.t.andamento||'' })), 'extravios_prazo');
 }
-// ================= MONITORAMENTO DE DEVOLUCOES LOJA (estrutura inicial) =================
-// Devolucoes feitas direto nas lojas: a Hello coleta na loja e leva ao nosso CD. Prazo de LOJA_PRAZO_DU dias uteis (do cadastro ate o recebimento no CD).
-// Fontes (a integrar): 1) planilha de devolucoes (clientes/produtos), 2) planilha da Hello (coletas), 3) validacao da Logistica (recebido no CD).
-// Por enquanto o cadastro e as datas sao manuais; quando as planilhas chegarem o cruzamento cliente + produto (Recurso) preenche sozinho.
-const LOJA_PRAZO_DU = 10;
-const LOJA_ST = { f:'', q:'' };
-const LOJA_DIV = { '':'Sem divergência', nao_localizado:'Item não localizado', coletado_nao_retornou:'Coletado e não chegou ao CD', outra:'Outra ocorrência' };
-function lojaItens(){
-  const hj = new Date(), hoje = new Date(hj.getFullYear(), hj.getMonth(), hj.getDate());
-  return Object.entries(typeof DB_CASES!=='undefined' ? DB_CASES : {}).filter(([id,d]) => id.startsWith('loja_') && !d.excluido).map(([id,d]) => {
-    const ab = extrData(d.aberto_em), col = extrData(d.coletado_em), rec = extrData(d.recebido_cd_em), fim = ab ? slaSomaDias(ab, LOJA_PRAZO_DU, true) : null;
-    let estado = 'AGUARDANDO', dias = null;
-    if (rec) estado = 'RECEBIDO';
-    else if (d.divergencia) estado = 'DIVERG';
-    else if (fim && hoje > fim){ estado = 'ATRASO'; dias = slaDifDias(fim, hoje, true); }
-    else if (col) estado = 'COLETADO';
-    if (fim && !rec && hoje <= fim) dias = slaDifDias(hoje, fim, true);
-    return { id, ...d, ab, col, rec, fim, estado, dias };
-  }).sort((a,b) => ({ ATRASO:0, DIVERG:1, AGUARDANDO:2, COLETADO:3, RECEBIDO:4 }[a.estado] - { ATRASO:0, DIVERG:1, AGUARDANDO:2, COLETADO:3, RECEBIDO:4 }[b.estado]) || String(b.aberto_em||'').localeCompare(String(a.aberto_em||'')));
+// ================= DEVOLUCOES DE LOJA PELA HELLO (Acompanhamento x Faturas x Logistica) =================
+// Fontes: 1) Relatorio de Acompanhamento (clientes/NF/data de envio) 2) Relatorio de Faturas da Hello (CT-e, frete, emissao) 3) confirmacao de recebimento no CD feita pela Logistica (campos manuais).
+// Cruzamento: NF + nome do cliente. Nunca preenche por suposicao: sem correspondencia vira divergencia para analise (nao e extravio).
+const LJ_NORM = s => String(s==null ? '' : s).replace(/ /g,' ').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9 ]/g,' ').replace(/\s+/g,' ').trim().toUpperCase();
+const LJ_ISO = d => d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+function ljLev(a, b){
+  if (a===b) return 0; const m = a.length, n = b.length; if (!m) return n; if (!n) return m;
+  let prev = Array.from({length:n+1}, (_,i) => i);
+  for (let i=1;i<=m;i++){ const cur = [i]; for (let j=1;j<=n;j++) cur.push(Math.min(prev[j]+1, cur[j-1]+1, prev[j-1] + (a[i-1]!==b[j-1] ? 1 : 0))); prev = cur; }
+  return prev[n];
 }
-function lojaBadge(){ const b = document.getElementById('bdg-loja'); if (!b) return; const n = lojaItens().filter(i => i.estado==='ATRASO' || i.estado==='DIVERG').length; b.textContent = n; b.classList.toggle('red', n>0); }
-function lojaSet(k, v){ if (k==='f') LOJA_ST.f = (LOJA_ST.f===v ? '' : v); else if (k==='q'){ LOJA_ST.q = norm(v).trim(); clearTimeout(_qT); _qT = setTimeout(renderLoja, 180); return; } renderLoja(); }
+// similaridade entre o nome do cliente (Acompanhamento) e o nome do CT-e (Faturas, truncado em ~28 letras, com erros de digitacao)
+function ljNomeSim(x, y){
+  let a = LJ_NORM(x), b = LJ_NORM(y); if (!a || !b) return 0; if (a===b) return 1;
+  if (a.length>28 && b.length<=28) a = a.slice(0,28); else if (b.length>28 && a.length<=28) b = b.slice(0,28);
+  if ((a.startsWith(b) || b.startsWith(a)) && Math.min(a.length,b.length) >= 8) return .95;
+  const L = Math.max(a.length, b.length), lv = 1 - ljLev(a, b)/L;
+  const ta = a.split(' ').filter(t => t.length>1), tb = b.split(' ').filter(t => t.length>1);
+  if (!ta.length || !tb.length) return lv;
+  let hit = 0; ta.forEach(t => { if (tb.some(u => u===t || (t.length>=4 && u.length>=4 && ljLev(t,u) <= (Math.min(t.length,u.length) >= 6 ? 2 : 1)) || (Math.min(t.length,u.length) >= 3 && (t.startsWith(u) || u.startsWith(t))))) hit++; });
+  return Math.max(lv, hit/Math.min(ta.length, tb.length)*.9);
+}
+// NF do Acompanhamento: "78.877" = 78877; numeros vindos da planilha ("52.11") perdem zeros finais, entao ha mais de uma leitura possivel
+function ljNfCands(v){
+  if (v==null) return []; const s = String(v).trim(), out = [], add = n => { if (n>0 && n<1e9 && !out.includes(n)) out.push(n); };
+  if (/^\d+\.\d{1,3}$/.test(s)){ const [a,b] = s.split('.'); add(+(a+b.padEnd(3,'0'))); add(+(a+b)); add(+(a+b.padEnd(3,'0')+'0')); add(+(a+b+'0')); }
+  else { const d = s.replace(/\D/g,''); if (d.length && d.length<=9) add(+d); }
+  return out;
+}
+// data de envio: datas digitadas como dd/mm que o Excel leu como mm/dd chegam como data com DIA e MES TROCADOS (so quando o dia e <= 12)
+function ljParseData(v){
+  if (v==null || v==='') return null;
+  if (v instanceof Date && !isNaN(v)) return { d:new Date(v.getFullYear(), v.getMonth(), v.getDate()), tipo:'data' };
+  const s = String(v).trim(); let m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  if (m) return { d:new Date(+m[1], +m[2]-1, +m[3]), tipo:'data' };
+  m = /^(\d{1,2})\/{1,2}(\d{1,2})\/{0,2}(\d{2,4})$/.exec(s);
+  if (m){ let y = +m[3]; if (y<100) y += 2000; const d = new Date(y, +m[2]-1, +m[1]); if (d.getMonth()===+m[2]-1) return { d, tipo:'texto' }; }
+  return null;
+}
+function ljEmissao(d){ const v = d['EMISSAO']; const p = ljParseData(v); return p ? p.d : null; }
+const LJ_DEV_COLS = ['TIPO DOCUMENTO','OBSERVACAO 1','OBSERVACAO 2','OBSERVACAO 3','DEV CANH NF','TIPO DE MERCADORIA','ESPECIE DE MERCADORIA','DEMAIS NOTAS FISCAIS'];
+function ljEhDevolucao(d){ return /DEVOLUC/.test(LJ_DEV_COLS.map(k => LJ_NORM(d[k])).join(' ')); }
+const LJ_PROPRIA = /JUMA|ZENI|FLIP|ABRA/;   // empresas do grupo: quando o cliente e o remetente e o grupo e o destinatario, o CT-e e de retorno
+function ljIndexaFaturas(linhas){
+  const idx = new Map();
+  linhas.forEach(d => { const nf = ljNfCands(d['NFISCAL'])[0]; if (!nf) return; if (!idx.has(nf)) idx.set(nf, []); idx.get(nf).push(d); });
+  return idx;
+}
+// procura, entre os CT-es da mesma NF, o que pertence ao cliente; prefere CT-e de devolucao
+function ljCasa(cliente, nfRaw, idx){
+  let best = null, nfExiste = false;
+  const transf = /TRANSF|TRNAF|JUMA/.test(LJ_NORM(cliente));   // transferencia entre lojas e CD: o "cliente" e a empresa, vale a NF
+  ljNfCands(nfRaw).forEach(nf => (idx.get(nf) || []).forEach(d => {
+    nfExiste = true;
+    const sr = transf ? 1 : ljNomeSim(cliente, d['NOME REMETENTE']), sd = transf ? 1 : ljNomeSim(cliente, d['NOME DESTINATARIO']), score = Math.max(sr, sd), lado = sr >= sd ? 'remetente' : 'destinatario';
+    const devolucao = ljEhDevolucao(d), retorno = lado==='remetente' && LJ_PROPRIA.test(LJ_NORM(d['NOME DESTINATARIO']));
+    const tipo = transf ? (devolucao ? 'DEV' : 'PROV') : devolucao ? 'DEV' : retorno ? 'PROV' : 'ENT', rank = (score>=.8 ? 1000 : 0) + score*100 + (tipo==='DEV' ? 20 : tipo==='PROV' ? 10 : 0);
+    if (!best || rank > best.rank) best = { d, nf, score, lado, tipo, rank };
+  }));
+  return { best, nfExiste };
+}
+// semanas ISO com Faturas carregadas (>= 50 CT-es) e ultima emissao
+function ljSemana(d){ const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const dia = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - dia); const ini = new Date(Date.UTC(t.getUTCFullYear(),0,1)); return t.getUTCFullYear() + '-S' + String(Math.ceil(((t-ini)/864e5+1)/7)).padStart(2,'0'); }
+function ljCobertura(linhas, atual){
+  const cob = { semanas:{ ...(atual && atual.semanas || {}) }, max:(atual && atual.max) || '', min:(atual && atual.min) || '' };
+  linhas.forEach(d => { const e = ljEmissao(d); if (!e) return; const k = ljSemana(e); cob.semanas[k] = (cob.semanas[k]||0) + 1; const iso = LJ_ISO(e); if (!cob.max || iso>cob.max) cob.max = iso; if (!cob.min || iso<cob.min) cob.min = iso; });
+  return cob;
+}
+function ljPeriodoCoberto(envio, cob){   // o CT-e de uma devolucao e emitido em ate ~15 dias depois do envio: todas as semanas dessa janela precisam ter Faturas
+  if (!envio || !cob) return false; const fim = new Date(envio.getTime() + 15*864e5); if (cob.max && LJ_ISO(fim) > cob.max) return false;
+  for (let t = new Date(envio); t <= fim; t = new Date(t.getTime() + 7*864e5)){ if ((cob.semanas[ljSemana(t)]||0) < 50) return false; }
+  return (cob.semanas[ljSemana(fim)]||0) >= 50;
+}
+// linhas do Acompanhamento ([{nf, cliente, qtd, envio, nota_retorno, data_retorno, finalizacao}]) -> registros
+function ljMontaRegistro(a, linha){
+  const env = ljParseData(a.envio); let envio = env ? env.d : null, ajustada = false;
+  if (env && env.tipo==='data' && envio.getDate()<=12 && envio.getDate()!==envio.getMonth()+1){ envio = new Date(envio.getFullYear(), envio.getDate()-1, envio.getMonth()+1); ajustada = true; }   // dia e mes trocados pelo Excel
+  const cand = ljNfCands(a.nf);
+  return { linha, cliente:String(a.cliente||'').trim(), nfTxt:String(a.nf==null ? '' : a.nf).trim(), nf:cand[0]||null, qtd:a.qtd==null||a.qtd==='' ? null : +a.qtd, envio, envioAjustada:ajustada, envioOriginal:env ? env.d : null,
+    ac_nota_retorno:a.nota_retorno||null, ac_data_retorno:(ljParseData(a.data_retorno)||{}).d||null, ac_finalizacao:a.finalizacao||null };
+}
+function ljCruza(reg, idx, cob){
+  const { best, nfExiste } = ljCasa(reg.cliente, reg.nfTxt, idx);
+  const out = { cruz:'', fa:null };
+  if (best && best.score >= .8){
+    out.fa = best;
+    // se a data veio trocada, escolhe a leitura que fica logo antes da emissao do CT-e
+    const em = ljEmissao(best.d);
+    if (em && best.tipo!=='ENT' && reg.envioOriginal && reg.envioOriginal.getDate()<=12){ const o = reg.envioOriginal, t = new Date(o.getFullYear(), o.getDate()-1, o.getMonth()+1), dist = x => { const dd = (em - x)/864e5; return dd >= -3 ? dd : 999; }; reg.envio = dist(o) <= dist(t) ? o : t; reg.envioAjustada = reg.envio !== o; }
+    out.cruz = best.tipo==='ENT' ? 'so_entrega' : 'ambos';
+  } else if (nfExiste) out.cruz = 'nome_diferente', out.fa = best;
+  else out.cruz = reg.envio && !ljPeriodoCoberto(reg.envio, cob) ? 'sem_periodo' : 'sem_registro';
+  return out;
+}
+const LJ_PRAZO_DU = 10, LJ_PROXIMA_DU = 2, LJ_ANTIGO_DIAS = 30;
+const LJ_COBR_STATUS = ['Aguardando análise','Cobrar Hello','Cobrança realizada','Aguardando retorno da transportadora','Devolução localizada','Recebida no CD','Finalizada'];
+const LJ_CLASSES = {
+  CONCLUIDA:{ nome:'Concluída', cor:'#16a34a' }, DENTRO:{ nome:'Dentro do prazo', cor:'#0ea5e9' }, PROXIMA:{ nome:'Próxima do vencimento', cor:'#f59e0b' }, VENCIDO:{ nome:'Prazo vencido', cor:'#dc2626' },
+  DIVERGENCIA:{ nome:'Divergência Hello', cor:'#e11d48' }, VERIFICAR:{ nome:'Verificar retorno', cor:'#8b5cf6' }, AG_COBRANCA:{ nome:'Aguardando cobrança', cor:'#ea580c' }, EM_COBRANCA:{ nome:'Em cobrança', cor:'#d946ef' }, SEM_FATURAS:{ nome:'Sem Faturas no período', cor:'#64748b' } };
+// classificacao: so conclui com confirmacao da Logistica; nada vira "atrasado" sem evidencia e registro antigo sem confirmacao vira "Verificar retorno"
+function ljClasse(r, hoje, somaDU, difDU){
+  const cs = r.cobr_status || '', recebido = r.receb_status==='Recebido' || cs==='Recebida no CD' || cs==='Finalizada' || !!r.ac_data_retorno;
+  const divergente = ['sem_registro','so_entrega','nome_diferente'].includes(r.cruz);
+  const fim = r.envio ? somaDU(r.envio, LJ_PRAZO_DU) : null;
+  let k, dias = null;
+  if (recebido) k = 'CONCLUIDA';
+  else if (divergente){ k = cs==='Cobrar Hello' ? 'AG_COBRANCA' : (cs==='Cobrança realizada' || cs==='Aguardando retorno da transportadora') ? 'EM_COBRANCA' : cs==='Devolução localizada' ? 'VERIFICAR' : 'DIVERGENCIA'; }
+  else if (r.cruz==='sem_periodo') k = 'SEM_FATURAS';
+  else if (!r.envio) k = 'VERIFICAR';
+  else {
+    const corridos = Math.round((hoje - r.envio)/864e5);
+    if (corridos > LJ_ANTIGO_DIAS) k = 'VERIFICAR';
+    else if (hoje > fim){ k = 'VENCIDO'; dias = difDU(fim, hoje); }
+    else { dias = difDU(hoje, fim); k = dias <= LJ_PROXIMA_DU ? 'PROXIMA' : 'DENTRO'; }
+  }
+  return { k, dias, fim, divergente, recebido, cobrPend: divergente && !recebido && (!cs || cs==='Aguardando análise' || cs==='Cobrar Hello'), cobrFeita: divergente && !recebido && ['Cobrança realizada','Aguardando retorno da transportadora','Devolução localizada'].includes(cs) };
+}
+
+let LOJA_COB = null;   // semanas com Faturas carregadas (config/loja_hello): sem isso nao da para dizer que "nao consta no Faturas"
+const LOJA_ST = { f:'', q:'', sel:new Set() };
+const LJ_ORD = { DIVERGENCIA:0, AG_COBRANCA:1, EM_COBRANCA:2, VENCIDO:3, PROXIMA:4, VERIFICAR:5, DENTRO:6, SEM_FATURAS:7, CONCLUIDA:8 };
+const LJ_CRUZ = { ambos:['Acompanhamento + Faturas','b-grn'], so_entrega:['Faturas só com a entrega (sem CT-e de devolução)','b-red'], nome_diferente:['NF no Faturas com outro nome','b-red'], sem_registro:['Não consta nas Faturas','b-red'], sem_periodo:['Sem Faturas carregadas no período','b-dk'], manual:['Cadastro manual','b-dk'] };
+const lojaIso = v => { const m = v && /^(\d{4})-(\d{2})-(\d{2})/.exec(v); return m ? new Date(+m[1], +m[2]-1, +m[3]) : null; };
+function lojaRegs(){
+  const hj = new Date(), hoje = new Date(hj.getFullYear(), hj.getMonth(), hj.getDate()), sd = (d,n) => slaSomaDias(d,n,true), df = (a,b) => slaDifDias(a,b,true);
+  return Object.entries(typeof DB_CASES!=='undefined' ? DB_CASES : {}).filter(([id,d]) => id.startsWith('loja_') && !d.excluido).map(([id,d]) => {
+    const r = { ...d, id, envio: lojaIso(d.data_envio || d.aberto_em), cruz: d.cruz || 'manual', receb_status: d.receb_status || (d.recebido_cd_em ? 'Recebido' : 'Pendente') };
+    return { ...r, c: ljClasse(r, hoje, sd, df) };
+  }).sort((a,b) => LJ_ORD[a.c.k]-LJ_ORD[b.c.k] || ((b.envio||0)-(a.envio||0)));
+}
+function lojaBadge(){ const b = document.getElementById('bdg-loja'); if (!b) return; const n = lojaRegs().filter(r => ['DIVERGENCIA','AG_COBRANCA','VENCIDO'].includes(r.c.k)).length; b.textContent = n; b.classList.toggle('red', n>0); }
+function lojaSet(k, v){ if (k==='f') LOJA_ST.f = (LOJA_ST.f===v ? '' : v); else if (k==='q'){ LOJA_ST.q = norm(v).trim(); clearTimeout(_qT); _qT = setTimeout(renderLoja, 180); return; } LOJA_ST.sel.clear(); renderLoja(); }
 function lojaGrava(id, campos){
   if (!podeEditar()){ toast(msgSemEdicao(), {type:'warn'}); renderLoja(); return false; }
   if (!DB){ toast('Entre com sua conta para gravar.', {type:'warn'}); return false; }
@@ -4298,38 +4409,125 @@ function lojaGrava(id, campos){
   DB_CASES[id] = { ...(DB_CASES[id]||{}), ...campos }; scheduleRender(); return true;
 }
 function lojaData(id, campo, v){ const val = extrValidaData(v); if (val===null){ toast('Data inválida. Digite o ano completo (ex.: 04/11/2026).', {type:'warn'}); renderLoja(); return; } lojaGrava(id, { [campo]: val || null }); }
+function lojaReceb(id, v){ const campos = { receb_status:v }; if (v==='Recebido' && !(DB_CASES[id]||{}).recebido_cd_em) campos.recebido_cd_em = isoD(new Date()); if (v==='Pendente') campos.recebido_cd_em = null; lojaGrava(id, campos); }
+function lojaTxt(id, campo, v){ lojaGrava(id, { [campo]: v.trim() || null }); }
 function lojaNovo(){
   const g = i => (document.getElementById(i)||{}).value || '', cliente = g('lj-cli').trim(), ab = extrValidaData(g('lj-ab')) || isoD(new Date());
   if (!cliente){ toast('Informe o cliente.', {type:'warn'}); return; }
   const id = 'loja_' + Date.now();
   if (!podeEditar()){ toast(msgSemEdicao(), {type:'warn'}); return; } if (!DB){ toast('Entre com sua conta para gravar.', {type:'warn'}); return; }
-  const doc = { tipo:'loja', id, cliente, cpf:g('lj-cpf').trim()||null, nf:g('lj-nf').trim()||null, recurso:g('lj-rec').trim()||null, loja:g('lj-loja').trim()||null, aberto_em:ab, obs:g('lj-obs').trim()||null, criado_por:CUR_EMAIL||null, criado_em:isoNow() };
+  const doc = { tipo:'loja', id, cliente, cpf:g('lj-cpf').trim()||null, nf_txt:g('lj-nf').trim()||null, recurso:g('lj-rec').trim()||null, loja:g('lj-loja').trim()||null, data_envio:ab, cruz:'manual', obs:g('lj-obs').trim()||null, criado_por:CUR_EMAIL||null, criado_em:isoNow() };
   DB.doc('cases/'+id).set(doc, true).catch(err => toast('Falha ao salvar: '+(err.code||err.message), {type:'err'})); DB_CASES[id] = doc;
-  toast('Caso incluído. O prazo de ' + LOJA_PRAZO_DU + ' dias úteis já está contando.', {type:'ok'}); scheduleRender();
+  toast('Caso incluído. O prazo de ' + LJ_PRAZO_DU + ' dias úteis já está contando.', {type:'ok'}); scheduleRender();
 }
 async function lojaRemove(id){ const ok = await askConfirm('Remover caso', '<p>O caso sai do monitoramento. Você pode desfazer logo em seguida.</p>', 'Remover'); if (ok) lojaGrava(id, { excluido:true }); }
+function lojaSel(id, on){ on ? LOJA_ST.sel.add(id) : LOJA_ST.sel.delete(id); const b = document.getElementById('lj-lote'); if (b) b.textContent = 'Marcar ' + LOJA_ST.sel.size + ' selecionado(s) como recebidos'; }
+function lojaSelTodos(on){ document.querySelectorAll('#panel-loja input[data-lsel]').forEach(i => { i.checked = on; lojaSel(i.dataset.lsel, on); }); }
+async function lojaLote(){
+  if (!LOJA_ST.sel.size){ toast('Marque os casos na primeira coluna.', {type:'warn'}); return; }
+  if (!podeEditar()){ toast(msgSemEdicao(), {type:'warn'}); return; } if (!DB){ toast('Entre com sua conta para gravar.', {type:'warn'}); return; }
+  const ok = await askConfirm('Confirmar recebimento no CD', `<p><b>${LOJA_ST.sel.size}</b> caso(s) serão marcados como <b>Recebido</b> pela Logística, com a data abaixo.</p><p style="margin-top:8px"><input type="date" id="lj-lote-data" class="fsel" value="${isoD(new Date())}" min="2024-01-01" max="2035-12-31"></p><p style="margin-top:8px;font-size:12px;color:var(--tx3)">Use só para devoluções que a Logística já conferiu fisicamente.</p>`, 'Confirmar');
+  if (!ok) return; const data = extrValidaData((document.getElementById('lj-lote-data')||{}).value) || isoD(new Date());
+  const por = CUR_EMAIL || '', ops = [...LOJA_ST.sel].map(id => ({ type:'set', merge:true, path:'cases/'+id, data:{ receb_status:'Recebido', recebido_cd_em:data, receb_obs:'Confirmado em lote ('+por+')' } }));
+  try { await DB.batchCommit(ops); LOJA_ST.sel.forEach(id => { DB_CASES[id] = { ...(DB_CASES[id]||{}), receb_status:'Recebido', recebido_cd_em:data, receb_obs:'Confirmado em lote ('+por+')' }; }); toast(ops.length + ' devoluções marcadas como recebidas.', {type:'ok'}); LOJA_ST.sel.clear(); scheduleRender(); }
+  catch(e){ toast('Falha ao salvar: ' + (e.code||e.message), {type:'err'}); }
+}
+function lojaFiltra(r, f){
+  switch (f){
+    case '': return true; case 'PEND': return !r.c.recebido; case 'DENTRO_PRAZO': return r.c.k==='DENTRO' || r.c.k==='PROXIMA'; case 'DIVERG': return r.c.divergente && !r.c.recebido;
+    case 'COBR_PEND': return r.c.cobrPend; case 'COBR_FEITA': return r.c.cobrFeita; default: return r.c.k===f;
+  }
+}
+// ---- importacao dos relatorios (so quem pode importar, com a conta @abracadabra.com.br) ----
+const LJ_KEEP = ['CTRC/SUBCON','NUMERO CT-e','EMISSAO','NOME REMETENTE','NOME DESTINATARIO','NFISCAL','QTDE VOL','VAL FRETE/COMIS','NUMERO DA FATURA','EMISSAO FATURA','TIPO DOCUMENTO','OBSERVACAO 1','OBSERVACAO 2','OBSERVACAO 3','DEV CANH NF','TIPO DE MERCADORIA','ESPECIE DE MERCADORIA','DEMAIS NOTAS FISCAIS','DATA ENTREGA REALIZADA'];
+const ljFixData = v => { if (!(v instanceof Date) || isNaN(v)) return v; const d = new Date(v.getTime() + 12*3600e3); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); };
+async function ljLeAba(file){ const buf = await file.arrayBuffer(), wb = XLSX.read(buf, { type:'array', cellDates:true }); return XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header:1, raw:true, defval:null }).map(r => r.map(ljFixData)); }
+async function ljLeAcompanhamento(file){
+  const rows = await ljLeAba(file), hi = rows.findIndex(r => r.some(c => LJ_NORM(c)==='NUMERO NOTA FISCAL')); if (hi < 0) throw new Error('Não achei o cabeçalho "NUMERO NOTA FISCAL" no arquivo de Acompanhamento.');
+  const h = rows[hi].map(LJ_NORM), col = n => h.findIndex(x => x.includes(n));
+  const c = { nf:col('NUMERO NOTA FISCAL'), cli:col('NOME CLIENTE'), qtd:col('QTD VOL'), env:col('DATA DE ENVIO'), nr:col('NOTA DE RETORNO'), dr:col('DATA DE RETORNO'), fi:col('FINALIZACAO') };
+  return rows.slice(hi+1).map((r,i) => ({ linha:hi+2+i, nf:r[c.nf], cliente:r[c.cli], qtd:r[c.qtd], envio:r[c.env], nota_retorno:c.nr>=0 ? r[c.nr] : null, data_retorno:c.dr>=0 ? r[c.dr] : null, finalizacao:c.fi>=0 ? r[c.fi] : null })).filter(a => a.nf!=null && String(a.cliente||'').trim());
+}
+async function ljLeFaturas(file){
+  const rows = await ljLeAba(file), hi = rows.slice(0,8).findIndex(r => r.some(c => String(c||'').trim()==='NFISCAL')); if (hi < 0) throw new Error('"' + file.name + '": não achei a coluna NFISCAL (não parece o Relatório de Faturas da Hello).');
+  const h = rows[hi].map(c => String(c||'').trim()), out = [];
+  rows.slice(hi+1).forEach(r => { if (!r || !r.some(x => x!=null && x!=='')) return; const d = { _arq:file.name }; h.forEach((k,i) => { if (LJ_KEEP.includes(k) && !(k in d)) d[k] = r[i]; }); out.push(d); });
+  return out;
+}
+const ljHash = s => { let h = 5381; for (const ch of s) h = ((h<<5) + h + ch.charCodeAt(0)) >>> 0; return h.toString(36); };
+function ljDocId(reg){ return 'loja_' + (reg.nf || ('x'+reg.linha)) + '_' + ljHash(LJ_NORM(reg.cliente)) + '_' + (reg.envio ? LJ_ISO(reg.envio).replace(/-/g,'') : 'sd'); }
+// monta os documentos (so campos de origem; os campos da Logistica e da cobranca nunca sao tocados)
+function ljProcessa(acomp, faturas){
+  const cob = faturas.length ? ljCobertura(faturas, LOJA_COB) : (LOJA_COB || { semanas:{}, max:'', min:'' }), idx = ljIndexaFaturas(faturas), docs = new Map(), resumo = { total:0, novos:0, ajustadas:0, cruz:{} };
+  const regs = acomp.length ? acomp.map(a => ljMontaRegistro(a, a.linha)) : Object.entries(DB_CASES).filter(([id,d]) => id.startsWith('loja_') && d.origem==='hello').map(([id,d]) => ({ linha:d.ac_linha, cliente:d.cliente, nfTxt:d.nf_txt||'', nf:d.nf, qtd:d.qtd, envio:lojaIso(d.data_envio), envioOriginal:lojaIso(d.data_envio_original||d.data_envio), envioAjustada:!!d.data_envio_ajustada, ac_nota_retorno:d.ac_nota_retorno, ac_data_retorno:lojaIso(d.ac_data_retorno), ac_finalizacao:d.ac_finalizacao, _id:id }));
+  regs.forEach(r => {
+    const id = r._id || ljDocId(r), antigo = DB_CASES[id] || null, x = ljCruza(r, idx, cob);
+    let cruz = x.cruz, fa = x.fa;
+    if (!faturas.length && antigo && antigo.cruz){ cruz = antigo.cruz; fa = null; }                        // sem Faturas novas: mantem o cruzamento ja salvo
+    else if (antigo && antigo.cruz==='ambos' && cruz!=='ambos'){ cruz = 'ambos'; fa = null; }             // nao perde um cruzamento bom
+    const d = { tipo:'loja', id, origem:'hello', cliente:r.cliente, nf:r.nf, nf_txt:r.nfTxt, qtd:r.qtd, data_envio:r.envio ? LJ_ISO(r.envio) : null, data_envio_original:r.envioOriginal ? LJ_ISO(r.envioOriginal) : null, data_envio_ajustada:!!r.envioAjustada, ac_linha:r.linha||null,
+      ac_nota_retorno:r.ac_nota_retorno||null, ac_data_retorno:r.ac_data_retorno ? LJ_ISO(r.ac_data_retorno) : null, ac_finalizacao:r.ac_finalizacao ? String(r.ac_finalizacao) : null, cruz };
+    if (fa && (cruz==='ambos' || cruz==='so_entrega')){ const f = fa.d; Object.assign(d, { fa_cte:String(f['NUMERO CT-e']||'').trim()||null, fa_ctrc:String(f['CTRC/SUBCON']||'').trim()||null, fa_emissao:ljEmissao(f) ? LJ_ISO(ljEmissao(f)) : null, fa_frete:f['VAL FRETE/COMIS']==null||f['VAL FRETE/COMIS']==='' ? null : Number(f['VAL FRETE/COMIS']), fa_fatura:f['NUMERO DA FATURA']==null ? null : String(f['NUMERO DA FATURA']).trim(), fa_tipo:fa.tipo, fa_lado:fa.lado, fa_nome:String(fa.lado==='remetente' ? f['NOME REMETENTE'] : f['NOME DESTINATARIO']||'').trim(), fa_arquivo:f._arq||null, fa_score:Math.round(fa.score*100) }); }
+    else if (fa && cruz==='nome_diferente'){ d.fa_candidato = String(fa.d['NOME REMETENTE']||'').trim() + ' → ' + String(fa.d['NOME DESTINATARIO']||'').trim(); }
+    docs.set(id, d); resumo.total++; if (!antigo) resumo.novos++; if (r.envioAjustada) resumo.ajustadas++; resumo.cruz[cruz] = (resumo.cruz[cruz]||0) + 1;
+  });
+  return { docs:[...docs.values()], cob, resumo };
+}
+let LOJA_PREVIA = null;
+async function lojaPreparaImport(){
+  const fa = (document.getElementById('lj-f-ac')||{}).files, ff = (document.getElementById('lj-f-fat')||{}).files, st = document.getElementById('lj-imp-st');
+  if ((!fa || !fa.length) && (!ff || !ff.length)){ toast('Escolha o Acompanhamento e/ou os relatórios de Faturas.', {type:'warn'}); return; }
+  try {
+    st.textContent = 'Lendo arquivos…'; const acomp = fa && fa.length ? await ljLeAcompanhamento(fa[0]) : []; let faturas = [];
+    for (const f of (ff||[])){ st.textContent = 'Lendo ' + f.name + '…'; faturas = faturas.concat(await ljLeFaturas(f)); }
+    st.textContent = 'Cruzando…'; LOJA_PREVIA = ljProcessa(acomp, faturas); LOJA_PREVIA.faturasN = faturas.length; LOJA_PREVIA.acompN = acomp.length;
+    const r = LOJA_PREVIA.resumo, c = r.cruz, n = k => c[k]||0;
+    st.innerHTML = `<b>${LOJA_PREVIA.acompN}</b> linhas do Acompanhamento e <b>${LOJA_PREVIA.faturasN}</b> CT-es lidos · <b>${r.total}</b> devoluções (${r.novos} novas) · datas com dia/mês corrigidos: ${r.ajustadas}<br>Acompanhamento + Faturas: <b>${n('ambos')}</b> · só entrega no Faturas: <b>${n('so_entrega')}</b> · NF com outro nome: <b>${n('nome_diferente')}</b> · não constam nas Faturas: <b>${n('sem_registro')}</b> · período sem Faturas carregadas: <b>${n('sem_periodo')}</b>
+      <br><button class="btn-exp" type="button" onclick="lojaSalvaImport()" style="margin-top:6px">✓ Salvar no painel</button>`;
+  } catch(e){ st.textContent = 'Erro: ' + (e.message||e); }
+}
+async function lojaSalvaImport(){
+  if (!LOJA_PREVIA || !DB){ toast('Entre com sua conta para gravar.', {type:'warn'}); return; } const st = document.getElementById('lj-imp-st'), agora = isoNow();
+  try {
+    const ops = LOJA_PREVIA.docs.map(d => ({ type:'set', merge:true, path:'cases/'+d.id, data:{ ...d, updatedAt:agora } }));
+    ops.push({ type:'set', merge:true, path:'config/loja_hello', data:{ cob:LOJA_PREVIA.cob, updatedAt:agora } });
+    st.textContent = 'Salvando ' + ops.length + ' registros…'; await DB.batchCommit(ops); LOJA_COB = LOJA_PREVIA.cob;
+    LOJA_PREVIA.docs.forEach(d => { DB_CASES[d.id] = { ...(DB_CASES[d.id]||{}), ...d }; }); toast(LOJA_PREVIA.docs.length + ' devoluções salvas.', {type:'ok'}); LOJA_PREVIA = null; st.textContent = 'Importação concluída.'; scheduleRender();
+  } catch(e){ st.textContent = 'Falha ao salvar: ' + (e.code||e.message); }
+}
 function renderLoja(){
   const el = document.getElementById('panel-loja'); if (!el) return;
-  const ae = document.activeElement; if (ae && el.contains(ae) && /^(INPUT|TEXTAREA)$/.test(ae.tagName) && ae.type!=='button') return;
-  const todos = lojaItens(), c = e => todos.filter(i => i.estado===e).length, q = LOJA_ST.q;
-  const vis = todos.filter(i => (!LOJA_ST.f || i.estado===LOJA_ST.f) && (!q || norm([i.cliente,i.cpf,i.nf,i.recurso,i.loja].join(' ')).includes(q)));
-  const NOM = { AGUARDANDO:'Aguardando coleta', COLETADO:'Coletado, a caminho do CD', ATRASO:'Em atraso', DIVERG:'Divergência', RECEBIDO:'Recebido no CD' };
-  const hero = pwHero('Lojas', 'Monitoramento de Devoluções Loja', `Devoluções feitas direto nas lojas: a Hello coleta na loja e leva ao nosso CD em até ${LOJA_PRAZO_DU} dias úteis. Aqui acompanhamos o que está no prazo, o que atrasou e as divergências, até a Logística confirmar o recebimento no CD.`,
-    [['Em acompanhamento', todos.length - c('RECEBIDO'), 'ainda não recebidos no CD'], ['Aguardando coleta', c('AGUARDANDO'), 'dentro do prazo', "lojaSet('f','AGUARDANDO')"], ['Coletados', c('COLETADO'), 'a caminho do CD', "lojaSet('f','COLETADO')"], ['Em atraso', c('ATRASO'), `passaram de ${LOJA_PRAZO_DU} dias úteis`, "lojaSet('f','ATRASO')"], ['Divergências', c('DIVERG'), 'não localizado, coletado e não chegou…', "lojaSet('f','DIVERG')"], ['Recebidos no CD', c('RECEBIDO'), 'validados pela Logística', "lojaSet('f','RECEBIDO')"]], '');
-  const chip = k => `<button type="button" class="ind-ch${LOJA_ST.f===k?' on':''}${c(k)===0?' zero':''}" onclick="lojaSet('f','${k}')">${NOM[k]}<small>${c(k)}</small></button>`;
-  const st = i => ({ AGUARDANDO:`<span class="bdg b-grn">Aguardando coleta · ${i.dias==null?'—':i.dias+' d.u.'}</span>`, COLETADO:`<span class="bdg b-grn">Coletado · ${i.dias==null?'—':i.dias+' d.u.'}</span>`, ATRASO:`<span class="bdg b-red">Em atraso há ${i.dias} d.u.</span>`, DIVERG:'<span class="bdg b-amb">Divergência</span>', RECEBIDO:'<span class="bdg b-dk">Recebido no CD</span>' })[i.estado];
-  const idq = i => esc(String(i.id)), dt = (i, campo, val) => `<input type="date" class="fsel" min="2024-01-01" max="2035-12-31" value="${val||''}" onchange="lojaData('${idq(i)}','${campo}', this.value)">`;
-  const linha = i => `<tr><td>${st(i)}</td><td class="td-nome">${esc(i.cliente||'—')}</td><td class="td-nf">${esc(i.nf||i.cpf||'—')}</td><td class="mono" style="font-size:11px">${esc(i.recurso||'—')}</td><td style="font-size:11px">${esc(i.loja||'—')}</td>
-    <td>${dt(i,'aberto_em',i.aberto_em)}</td><td>${i.fim ? '<b>'+fmtD2(i.fim)+'</b>' : '—'}</td><td>${dt(i,'coletado_em',i.coletado_em)}</td><td>${dt(i,'recebido_cd_em',i.recebido_cd_em)}</td>
-    <td><select class="fsel" onchange="lojaGrava('${idq(i)}', { divergencia: this.value || null })">${Object.entries(LOJA_DIV).map(([k,n]) => `<option value="${k}"${(i.divergencia||'')===k?' selected':''}>${n}</option>`).join('')}</select></td>
-    <td style="font-size:11px;max-width:180px">${esc(i.obs||'')}</td><td><button class="btn-exp" type="button" title="Remover do monitoramento" onclick="lojaRemove('${idq(i)}')">✕</button></td></tr>`;
+  const ae = document.activeElement; if (ae && el.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && ae.type!=='button') return;
+  const todos = lojaRegs(), q = LOJA_ST.q, n = f => todos.filter(r => lojaFiltra(r, f)).length;
+  const vis = todos.filter(r => lojaFiltra(r, LOJA_ST.f) && (!q || norm([r.cliente, r.nf_txt, r.nf, r.fa_cte, r.cpf, r.recurso, r.loja].join(' ')).includes(q)));
+  const hero = pwHero('Lojas', 'Devoluções de loja — Hello', `Controle das mercadorias que as lojas entregam à Hello até a confirmação do recebimento no nosso CD. A Hello tem ${LJ_PRAZO_DU} dias úteis, a partir da data de envio. Só a confirmação da Logística conclui a devolução: CT-e e faturamento não provam que a mercadoria chegou.`,
+    [['Devoluções identificadas', todos.length, 'Acompanhamento cruzado com as Faturas', "lojaSet('f','')"], ['Concluídas', n('CONCLUIDA'), 'recebimento confirmado pela Logística', "lojaSet('f','CONCLUIDA')"], ['Pendentes de retorno ao CD', n('PEND'), 'sem confirmação da Logística', "lojaSet('f','PEND')"], ['Dentro do prazo', n('DENTRO_PRAZO'), `até ${LJ_PRAZO_DU} dias úteis do envio`, "lojaSet('f','DENTRO_PRAZO')"],
+     ['Prazo vencido', n('VENCIDO'), 'passou de 10 dias úteis, sem confirmação', "lojaSet('f','VENCIDO')"], ['Divergências com a Hello', n('DIVERG'), 'não consta nas Faturas ou sem CT-e de devolução', "lojaSet('f','DIVERG')"], ['Cobranças pendentes', n('COBR_PEND'), 'divergências a analisar ou cobrar', "lojaSet('f','COBR_PEND')"], ['Cobranças realizadas', n('COBR_FEITA'), 'aguardando a transportadora', "lojaSet('f','COBR_FEITA')"]], '');
+  const chip = k => `<button type="button" class="ind-ch${LOJA_ST.f===k?' on':''}${n(k)===0?' zero':''}" onclick="lojaSet('f','${k}')"><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${LJ_CLASSES[k].cor};margin-right:6px"></i>${LJ_CLASSES[k].nome}<small>${n(k)}</small></button>`;
+  const badge = c => `<span class="bdg" style="background:${LJ_CLASSES[c.k].cor};color:#fff">${LJ_CLASSES[c.k].nome}</span>` + (c.dias!=null && (c.k==='VENCIDO') ? `<br><small>há ${c.dias} d.u.</small>` : c.dias!=null && (c.k==='DENTRO'||c.k==='PROXIMA') ? `<br><small>faltam ${c.dias} d.u.</small>` : '');
+  const idq = r => esc(String(r.id)), dt = (r, campo, val) => `<input type="date" class="fsel" min="2024-01-01" max="2035-12-31" value="${val||''}" onchange="lojaData('${idq(r)}','${campo}', this.value)">`, tx = (r, campo, ph) => `<input class="fsel" style="min-width:150px" value="${esc(r[campo]||'')}" placeholder="${ph}" onchange="lojaTxt('${idq(r)}','${campo}', this.value)">`;
+  const sel = (r, campo, opts, val) => `<select class="fsel" onchange="lojaGrava('${idq(r)}', { ${campo}: this.value || null })"><option value=""></option>${opts.map(o => `<option${val===o?' selected':''}>${o}</option>`).join('')}</select>`;
+  const cruzTd = r => { const [t,cl] = LJ_CRUZ[r.cruz] || LJ_CRUZ.manual; return `<span class="bdg ${cl}">${t}</span>` + (r.cruz==='nome_diferente' && r.fa_candidato ? `<br><small style="color:var(--tx3)">Faturas: ${esc(r.fa_candidato)}</small>` : '') + (r.fa_lado ? `<br><small style="color:var(--tx3)">casou com o ${r.fa_lado} (${r.fa_score||'—'}%)</small>` : ''); };
+  const linha = r => `<tr><td><input type="checkbox" data-lsel="${idq(r)}" ${LOJA_ST.sel.has(r.id)?'checked':''} onchange="lojaSel('${idq(r)}', this.checked)"></td><td>${badge(r.c)}</td>
+    <td class="td-nf">${esc(r.nf_txt || r.nf || '—')}</td><td class="td-nome">${esc(r.cliente||'—')}</td><td>${r.qtd ?? '—'}</td><td>${r.envio ? fmtD2(r.envio) : '—'}${r.data_envio_ajustada ? ` <span title="O Excel leu a data com dia e mês trocados (original: ${esc(r.data_envio_original||'')}); o painel corrigiu pela emissão do CT-e.">⚠</span>` : ''}</td><td>${r.c.fim ? '<b>'+fmtD2(r.c.fim)+'</b>' : '—'}</td>
+    <td>${cruzTd(r)}</td><td class="mono" style="font-size:11px">${esc(r.fa_cte||'—')}</td><td>${r.fa_emissao ? fmtD2(lojaIso(r.fa_emissao)) : '—'}</td><td>${r.fa_frete!=null ? 'R$ '+Number(r.fa_frete).toLocaleString('pt-BR',{minimumFractionDigits:2}) : '—'}</td>
+    <td>${sel(r,'receb_status',['Pendente','Recebido'],r.receb_status).replace('<option value=""></option>','')}</td><td>${dt(r,'recebido_cd_em',r.recebido_cd_em)}</td><td>${tx(r,'receb_obs','Observação da Logística')}</td>
+    <td>${sel(r,'cobr_status',LJ_COBR_STATUS,r.cobr_status)}</td><td>${dt(r,'cobr_em',r.cobr_em)}</td><td>${tx(r,'cobr_retorno','Retorno da Hello')}</td><td>${tx(r,'cobr_obs','Última tratativa')}</td></tr>`;
+  const pode = podeImportar() && !NAT_SESSAO;
   el.innerHTML = `<div class="pworld" id="ph-loja">${hero}</div>
-    <div class="extr-fluxo"><div><b>1 · Planilha de devoluções</b><span>Clientes e produtos que precisam voltar. Define quais casos entram neste fluxo. <i>A integrar.</i></span></div><i>+</i><div><b>2 · Planilha da Hello</b><span>Coletas realizadas na loja. Cruza cliente e produto (Recurso) com a planilha de devoluções. <i>A integrar.</i></span></div><i>+</i><div><b>3 · Validação da Logística</b><span>Confirma o recebimento no CD e finaliza o caso. <i>Por enquanto, pela data "Recebido no CD" abaixo.</i></span></div></div>
-    <div class="ind-f"><div class="ind-fr" style="border-top:none"><b>Novo caso</b><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input id="lj-cli" class="fsel" placeholder="Cliente *"><input id="lj-cpf" class="fsel" placeholder="CPF"><input id="lj-nf" class="fsel" placeholder="NF"><input id="lj-rec" class="fsel" placeholder="Recurso (produto)"><input id="lj-loja" class="fsel" placeholder="Loja"><input id="lj-ab" class="fsel" type="date" title="Data do cadastro/solicitação (início do prazo). Vazio = hoje"><input id="lj-obs" class="fsel" placeholder="Observação"><button class="btn-exp" type="button" onclick="lojaNovo()">+ Incluir</button></div></div>
-      <div class="ind-f-top"><input id="loja-q" placeholder="Buscar cliente, NF, CPF, recurso ou loja..." value="${esc(LOJA_ST.q)}" oninput="lojaSet('q',this.value)"><button class="btn-exp" type="button" onclick="LOJA_ST.f='';LOJA_ST.q='';renderLoja()" style="visibility:${(LOJA_ST.f||LOJA_ST.q)?'visible':'hidden'}">Limpar filtros</button></div>
-      <div class="ind-fr"><b>Etapa</b><div>${['AGUARDANDO','COLETADO','ATRASO','DIVERG','RECEBIDO'].map(chip).join('')}</div></div></div>
-    <div class="filters" style="margin:8px 0"><b style="font-size:13px">Casos</b><span class="fcnt">${vis.length} caso${vis.length!==1?'s':''}</span></div>
-    <div class="tbl-wrap"><div class="tbl-scroll"><table><thead><tr><th>Status</th><th>Cliente</th><th>NF / CPF</th><th>Recurso</th><th>Loja</th><th>Solicitado em</th><th>Prazo até (${LOJA_PRAZO_DU} d.u.)</th><th>Coletado pela Hello em</th><th>Recebido no CD em</th><th>Divergência</th><th>Observação</th><th></th></tr></thead><tbody>${vis.length ? vis.map(linha).join('') : '<tr><td colspan="12" style="padding:18px;color:var(--tx3)">Nenhum caso ainda. Inclua o primeiro acima: o prazo começa a contar na data da solicitação.</td></tr>'}</tbody></table></div></div>`;
+    ${pode ? `<details class="ind-f" style="margin-bottom:12px"><summary style="cursor:pointer;font-size:12.5px;font-weight:700">Importar relatórios da Hello</summary><div style="margin-top:10px;display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end;font-size:12px">
+      <label>Acompanhamento de devolução (xlsx)<br><input type="file" id="lj-f-ac" accept=".xlsx,.xlsm"></label><label>Relatórios de Faturas da Hello (xlsx, vários de uma vez)<br><input type="file" id="lj-f-fat" accept=".xlsx,.xlsm" multiple></label><button class="btn-exp" type="button" onclick="lojaPreparaImport()">Ler e cruzar</button></div>
+      <div id="lj-imp-st" class="ind-sub" style="margin-top:8px"></div><div class="ind-sub">Cruza <b>Nota Fiscal x Nome do cliente</b>. Do Faturas entram CT-e, valor do frete/comissão e emissão; do Acompanhamento, a data de envio. Registros e confirmações já feitos pela Logística não são alterados.</div></details>` : ''}
+    <div class="extr-fluxo"><div><b>Acompanhamento</b><span>Cliente, NF, quantidade e <b>data de envio</b>: define o prazo de ${LJ_PRAZO_DU} dias úteis da Hello.</span></div><i>×</i><div><b>Faturas Hello</b><span>Mostra se a Hello registrou a devolução: <b>CT-e</b>, <b>frete/comissão</b> e <b>emissão</b>. Sem CT-e de devolução = divergência para a Logística analisar (não é extravio).</span></div><i>→</i><div><b>Logística</b><span>Confirma o <b>recebimento no CD</b> e conduz a <b>cobrança</b> à Hello. Só a confirmação conclui.</span></div></div>
+    <div class="ind-f"><div class="ind-f-top"><input id="loja-q" placeholder="Buscar cliente, NF ou CT-e..." value="${esc(LOJA_ST.q)}" oninput="lojaSet('q',this.value)"><button class="btn-exp" type="button" onclick="LOJA_ST.f='';LOJA_ST.q='';renderLoja()" style="visibility:${(LOJA_ST.f||LOJA_ST.q)?'visible':'hidden'}">Limpar filtros</button></div>
+      <div class="ind-fr"><b>Classificação</b><div>${['DIVERGENCIA','AG_COBRANCA','EM_COBRANCA','VENCIDO','PROXIMA','VERIFICAR','DENTRO','SEM_FATURAS','CONCLUIDA'].map(chip).join('')}</div></div></div>
+    <div class="ind-sub" style="margin:8px 0">Registros antigos sem confirmação ficam em <b>Verificar retorno</b>, não em atraso: só vira <b>Prazo vencido</b> o que foi enviado há menos de ${LJ_ANTIGO_DIAS} dias e passou dos ${LJ_PRAZO_DU} dias úteis. <b>Sem Faturas no período</b> significa que o relatório daquela semana ainda não foi carregado; não é divergência.</div>
+    <div class="filters" style="margin:8px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b style="font-size:13px">Devoluções</b><span class="fcnt">${vis.length} caso${vis.length!==1?'s':''}</span><button class="btn-exp" type="button" id="lj-lote" onclick="lojaLote()">Marcar ${LOJA_ST.sel.size} selecionado(s) como recebidos</button><button class="btn-exp" type="button" onclick="lojaSelTodos(true)">Selecionar todos os listados</button><button class="btn-exp" type="button" onclick="lojaSelTodos(false)">Limpar seleção</button></div>
+    <div class="tbl-wrap"><div class="tbl-scroll"><table><thead>
+      <tr style="font-size:10px"><th colspan="2"></th><th colspan="5" style="background:rgba(14,165,233,.18)">ACOMPANHAMENTO</th><th colspan="4" style="background:rgba(139,92,246,.18)">FATURAS HELLO</th><th colspan="3" style="background:rgba(22,163,74,.18)">LOGÍSTICA — RECEBIMENTO NO CD</th><th colspan="4" style="background:rgba(234,88,12,.18)">COBRANÇA À HELLO</th></tr>
+      <tr><th></th><th>Classificação</th><th>NF</th><th>Cliente</th><th>Vol.</th><th>Data de envio</th><th>Prazo (${LJ_PRAZO_DU} d.u.)</th><th>Cruzamento</th><th>CT-e</th><th>Emissão</th><th>Frete/comissão</th><th>Status</th><th>Data do recebimento</th><th>Observações</th><th>Status da cobrança</th><th>Data da cobrança</th><th>Retorno da transportadora</th><th>Última tratativa</th></tr></thead>
+      <tbody>${vis.length ? vis.slice(0, CAP(400)).map(linha).join('') + capNota(vis.length) : '<tr><td colspan="18" style="padding:18px;color:var(--tx3)">Nenhuma devolução neste filtro. Importe o Acompanhamento e os relatórios de Faturas da Hello (acima).</td></tr>'}</tbody></table></div></div>
+    <details class="ind-f" style="margin-top:14px"><summary style="cursor:pointer;font-size:12px;font-weight:700">Cadastro manual de uma devolução</summary><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px"><input id="lj-cli" class="fsel" placeholder="Cliente *"><input id="lj-cpf" class="fsel" placeholder="CPF"><input id="lj-nf" class="fsel" placeholder="NF"><input id="lj-rec" class="fsel" placeholder="Recurso (produto)"><input id="lj-loja" class="fsel" placeholder="Loja"><input id="lj-ab" class="fsel" type="date" title="Data de envio (início do prazo). Vazio = hoje"><input id="lj-obs" class="fsel" placeholder="Observação"><button class="btn-exp" type="button" onclick="lojaNovo()">+ Incluir</button></div></details>`;
 }
 function renderNR(){ ['ap','nr'].forEach(renderNRp); }
 function renderNRp(sc){
