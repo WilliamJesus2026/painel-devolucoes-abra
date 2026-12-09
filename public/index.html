@@ -2012,7 +2012,7 @@ function mostrarOcultos(){
      <p style="margin-top:10px;color:var(--tx3)">Regras: status começando com "OK", contendo "conferida/conferência", "cancel/canc" ou "cobrança realizada".</p>`, 'Fechar');
 }
 let AUTH_DONE = false;
-const BUILD = '20261209-181500';   // trocado a cada publicacao; abas abertas avisam quando ha versao nova
+const BUILD = '20261209-190000';   // trocado a cada publicacao; abas abertas avisam quando ha versao nova
 let CUR_EMAIL = '', CUR_UID = '';
 const SUPER_ADMINS = ['admin1@abracadabra.com.br'];   // administradores de origem (tambem nas regras do banco)
 let PERFIL = null, USUARIOS = [], _perfilSub = false, _admSub = false;
@@ -4415,7 +4415,9 @@ function aplicaPerfil(){
   });
   fecha();
   document.getElementById('contaNome').textContent = nomeDe(CUR_EMAIL) + (souAdmin() ? ' · administrador' : (PERFIL && PERFIL.editar===false ? ' · consulta' : ''));
-  { const hu = document.getElementById('hero-user'); if (hu){ hu.style.display = 'inline-flex'; document.getElementById('hero-user-n').textContent = '👤 ' + nomeDe(CUR_EMAIL) + ' · trocar'; } }
+  { const hu = document.getElementById('hero-user'); if (hu){
+    if (NAT_SESSAO){ hu.style.display = 'none'; }   // entrou pelo Natasha: nao ha conta/senha para trocar
+    else { hu.style.display = 'inline-flex'; document.getElementById('hero-user-n').textContent = '👤 ' + nomeDe(CUR_EMAIL) + ' · trocar'; } } }
   const ativo = document.querySelector('.panel.on'); const idAtivo = ativo ? ativo.id.replace(/^panel-/,'') : '';
   if (idAtivo && !podeAba(idAtivo)){ const prim = ABAS_CAT.map(a=>a[0]).filter(i => document.getElementById('nav-'+i)).find(podeAba); if (prim) ir(prim); }
 }
