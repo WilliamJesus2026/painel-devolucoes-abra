@@ -38,13 +38,14 @@ service cloud.firestore {
     }
     match /cases/{caseId} {
       allow read: if (isAbraUser() && !bloqueado()) || isNatasha();
-      allow create: if isAbraUser() || (isNatasha() && caseId.matches('loja_.*'));
-      allow update: if isAbraUser() || (isNatasha() && caseId.matches('loja_.*')) || (isNatasha() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(camposNatasha()));   // devolucoes de loja: o admin do Natasha tambem importa os relatorios da Hello
+      allow create: if isAbraUser() || (isNatasha() && caseId.matches('(loja|coleta|trat)_.*'));   // importacao dos relatorios pelo admin do Natasha
+      allow update: if isAbraUser() || (isNatasha() && caseId.matches('(loja|coleta|trat)_.*')) || (isNatasha() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(camposNatasha()));   // devolucoes de loja: o admin do Natasha tambem importa os relatorios da Hello
       allow delete: if isAbraUser();
     }
     match /imports/{importId} {
       allow read: if (isAbraUser() && !bloqueado()) || isNatasha();
-      allow write: if isAbraUser();
+      allow create: if isAbraUser() || isNatasha();
+      allow update, delete: if isAbraUser();
     }
     match /config/{configId} {
       allow read: if (isAbraUser() && !bloqueado()) || isNatasha();
