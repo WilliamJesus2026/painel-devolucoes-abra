@@ -2012,7 +2012,7 @@ function mostrarOcultos(){
      <p style="margin-top:10px;color:var(--tx3)">Regras: status começando com "OK", contendo "conferida/conferência", "cancel/canc" ou "cobrança realizada".</p>`, 'Fechar');
 }
 let AUTH_DONE = false;
-const BUILD = '20261210-150000';   // trocado a cada publicacao; abas abertas avisam quando ha versao nova
+const BUILD = '20261210-170000';   // trocado a cada publicacao; abas abertas avisam quando ha versao nova
 let CUR_EMAIL = '', CUR_UID = '';
 const SUPER_ADMINS = ['admin1@abracadabra.com.br'];   // administradores de origem (tambem nas regras do banco)
 let PERFIL = null, USUARIOS = [], _perfilSub = false, _admSub = false;
@@ -4230,7 +4230,7 @@ function renderExtr(){
   const todos = extrItens(), c = k => todos.filter(i => EXTR_GRUPO[k].includes(i.estado)).length;
   const q = EXTR_ST.q, vis = todos.filter(i => (!EXTR_ST.f || EXTR_GRUPO[EXTR_ST.f].includes(i.estado)) && (!q || norm((i.t.cliente||'')+' '+(i.t.nf||'')+' '+(i.t.cpf||'')+' '+i.carr).includes(q)));
   const hero = pwHero('Transportadora', 'Extravios — busca e indenização', `Mercadoria extraviada: a transportadora tem ${EXTR_BUSCA_DU} dias úteis para achar o produto e devolver ou seguir o envio. Sem retorno, seguimos com o processo indenizatório; quando ela acata, são ${EXTR_PAG_DU} dias úteis para pagar e encerrar o caso.`,
-    [['Agir agora', c('agir'), 'busca vencida ou pagamento vencido', "extrSet('f','agir')"], [`Prazo chegando (${EXTR_AVISO} d.u.)`, c('chegando'), 'lembrete: busca ou pagamento', "extrSet('f','chegando')"], [`Em busca (${EXTR_BUSCA_DU} d.u.)`, c('busca'), 'aguardar e cobrar posicionamento', "extrSet('f','busca')"], [`Aguardando pagamento (${EXTR_PAG_DU} d.u.)`, c('pag'), 'transportadora acatou', "extrSet('f','pag')"], ['Sem data', c('sem'), 'informe quando o extravio foi reportado', "extrSet('f','sem')"], ['Encerrados', c('enc'), 'pagamento recebido', "extrSet('f','enc')"]], '');
+    [['Agir agora', c('agir'), 'busca vencida ou pagamento vencido', "extrSet('f','agir')"], [`Prazo chegando (${EXTR_AVISO} d.u.)`, c('chegando'), 'lembrete: busca ou pagamento', "extrSet('f','chegando')"], [`Em busca (${EXTR_BUSCA_DU} d.u.)`, c('busca'), 'aguardar e cobrar posicionamento', "extrSet('f','busca')"], [`Aguardando pagamento (${EXTR_PAG_DU} d.u.)`, c('pag'), 'transportadora acatou', "extrSet('f','pag')"], ['Sem data', c('sem'), 'informe quando o extravio foi reportado', "extrSet('f','sem')"], ['Encerrados', c('enc'), 'pagamento recebido', "extrSet('f','enc')"]], `<button class="pw-btn" type="button" onclick="extrExport()">⭳ Exportar CSV</button>`);
   const NOM = { agir:'Agir agora', chegando:'Prazo chegando', busca:'Em busca', pag:'Aguardando pagamento', sem:'Sem data', enc:'Encerrados' };
   const chip = k => `<button type="button" class="ind-ch${EXTR_ST.f===k?' on':''}${c(k)===0?' zero':''}" onclick="extrSet('f','${k}')">${NOM[k]}<small>${c(k)}</small></button>`;
   const du = i => `${i.dias} d.u.`;
@@ -4389,7 +4389,15 @@ function ljClasse(r, hoje, somaDU, difDU){
 let LOJA_COB = null;   // semanas com Faturas carregadas (config/loja_hello): sem isso nao da para dizer que "nao consta no Faturas"
 const LOJA_ST = { f:'', q:'', sel:new Set(), aba:'ctl' };
 const lojaPodeImportar = () => (podeImportar() && !NAT_SESSAO) || (!!NAT_SESSAO && NAT_SESSAO.papel==='admin');   // admin pelo e-mail ou admin do Natasha
-function lojaAba(k){ LOJA_ST.aba = k; renderLoja(); }
+function lojaAba(k){ LOJA_ST.aba = k; renderLoja(); try { window.scrollTo({ top:0, behavior:'smooth' }); } catch(e){} }
+function lojaExport(){
+  const l = lojaRegs().filter(r => lojaFiltra(r, LOJA_ST.f) && (!LOJA_ST.q || norm([r.cliente, r.nf_txt, r.nf, r.fa_cte].join(' ')).includes(LOJA_ST.q)));
+  if (!l.length){ toast('Nada para exportar.', {type:'warn'}); return; }
+  const d = v => { const x = lojaIso(v); return x ? fmtD2(x) : (v||''); };
+  exportCSV(l.map(r => ({ 'Classificação':LJ_CLASSES[r.c.k].nome, 'NF (Acompanhamento)':r.nf_txt||r.nf||'', 'Cliente (Acompanhamento)':r.cliente||'', 'Qtd vol. (Acompanhamento)':r.qtd??'', 'Data de envio (Acompanhamento)':r.envio ? fmtD2(r.envio) : '', 'Prazo Hello até':r.c.fim ? fmtD2(r.c.fim) : '',
+    'Cruzamento':(LJ_CRUZ[r.cruz]||LJ_CRUZ.manual)[0], 'CT-e (Faturas)':r.fa_cte||'', 'Emissão do CT-e (Faturas)':d(r.fa_emissao), 'Frete/comissão (Faturas)':r.fa_frete??'', 'Fatura (Faturas)':r.fa_fatura||'', 'Arquivo de Faturas':r.fa_arquivo||'',
+    'Status do recebimento (Logística)':r.receb_status||'', 'Data do recebimento (Logística)':d(r.recebido_cd_em), 'Observações (Logística)':r.receb_obs||'', 'Status da cobrança':r.cobr_status||'', 'Data da cobrança':d(r.cobr_em), 'Retorno da transportadora':r.cobr_retorno||'', 'Última tratativa':r.cobr_obs||'' })), 'devolucoes_loja_hello');
+}
 const LJ_ORD = { DIVERGENCIA:0, AG_COBRANCA:1, EM_COBRANCA:2, VENCIDO:3, PROXIMA:4, VERIFICAR:5, DENTRO:6, SEM_FATURAS:7, CONCLUIDA:8 };
 const LJ_CRUZ = { ambos:['Acompanhamento + Faturas','b-grn'], so_entrega:['Faturas só com a entrega (sem CT-e de devolução)','b-red'], nome_diferente:['NF no Faturas com outro nome','b-red'], sem_registro:['Não consta nas Faturas','b-red'], sem_periodo:['Sem Faturas carregadas no período','b-dk'], manual:['Cadastro manual','b-dk'] };
 const lojaIso = v => { const m = v && /^(\d{4})-(\d{2})-(\d{2})/.exec(v); return m ? new Date(+m[1], +m[2]-1, +m[3]) : null; };
@@ -4504,7 +4512,7 @@ function renderLoja(){
   const vis = todos.filter(r => lojaFiltra(r, LOJA_ST.f) && (!q || norm([r.cliente, r.nf_txt, r.nf, r.fa_cte, r.cpf, r.recurso, r.loja].join(' ')).includes(q)));
   const hero = pwHero('Lojas', 'Devoluções de loja — Hello', `Controle das mercadorias que as lojas entregam à Hello até a confirmação do recebimento no nosso CD. A Hello tem ${LJ_PRAZO_DU} dias úteis, a partir da data de envio. Só a confirmação da Logística conclui a devolução: CT-e e faturamento não provam que a mercadoria chegou.`,
     [['Devoluções identificadas', todos.length, 'Acompanhamento cruzado com as Faturas', "lojaSet('f','')"], ['Concluídas', n('CONCLUIDA'), 'recebimento confirmado pela Logística', "lojaSet('f','CONCLUIDA')"], ['Pendentes de retorno ao CD', n('PEND'), 'sem confirmação da Logística', "lojaSet('f','PEND')"], ['Dentro do prazo', n('DENTRO_PRAZO'), `até ${LJ_PRAZO_DU} dias úteis do envio`, "lojaSet('f','DENTRO_PRAZO')"],
-     ['Prazo vencido', n('VENCIDO'), 'passou de 10 dias úteis, sem confirmação', "lojaSet('f','VENCIDO')"], ['Divergências com a Hello', n('DIVERG'), 'não consta nas Faturas ou sem CT-e de devolução', "lojaSet('f','DIVERG')"], ['Cobranças pendentes', n('COBR_PEND'), 'divergências a analisar ou cobrar', "lojaSet('f','COBR_PEND')"], ['Cobranças realizadas', n('COBR_FEITA'), 'aguardando a transportadora', "lojaSet('f','COBR_FEITA')"]], '');
+     ['Prazo vencido', n('VENCIDO'), 'passou de 10 dias úteis, sem confirmação', "lojaSet('f','VENCIDO')"], ['Divergências com a Hello', n('DIVERG'), 'não consta nas Faturas ou sem CT-e de devolução', "lojaSet('f','DIVERG')"], ['Cobranças pendentes', n('COBR_PEND'), 'divergências a analisar ou cobrar', "lojaSet('f','COBR_PEND')"], ['Cobranças realizadas', n('COBR_FEITA'), 'aguardando a transportadora', "lojaSet('f','COBR_FEITA')"]], `<button class="pw-btn btn-import" type="button" onclick="lojaAba('imp')">⭱ Importar relatórios da Hello</button><button class="pw-btn" type="button" onclick="lojaExport()">⭳ Exportar CSV</button>`);
   const chip = k => `<button type="button" class="ind-ch${LOJA_ST.f===k?' on':''}${n(k)===0?' zero':''}" onclick="lojaSet('f','${k}')"><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${LJ_CLASSES[k].cor};margin-right:6px"></i>${LJ_CLASSES[k].nome}<small>${n(k)}</small></button>`;
   const badge = c => `<span class="bdg" style="background:${LJ_CLASSES[c.k].cor};color:#fff">${LJ_CLASSES[c.k].nome}</span>` + (c.dias!=null && (c.k==='VENCIDO') ? `<br><small>há ${c.dias} d.u.</small>` : c.dias!=null && (c.k==='DENTRO'||c.k==='PROXIMA') ? `<br><small>faltam ${c.dias} d.u.</small>` : '');
   const idq = r => esc(String(r.id)), dt = (r, campo, val) => `<input type="date" class="fsel" min="2024-01-01" max="2035-12-31" value="${val||''}" onchange="lojaData('${idq(r)}','${campo}', this.value)">`, tx = (r, campo, ph) => `<input class="fsel" style="min-width:150px" value="${esc(r[campo]||'')}" placeholder="${ph}" onchange="lojaTxt('${idq(r)}','${campo}', this.value)">`;
@@ -4516,8 +4524,9 @@ function renderLoja(){
     <td>${sel(r,'receb_status',['Pendente','Recebido'],r.receb_status).replace('<option value=""></option>','')}</td><td>${dt(r,'recebido_cd_em',r.recebido_cd_em)}</td><td>${tx(r,'receb_obs','Observação da Logística')}</td>
     <td>${sel(r,'cobr_status',LJ_COBR_STATUS,r.cobr_status)}</td><td>${dt(r,'cobr_em',r.cobr_em)}</td><td>${tx(r,'cobr_retorno','Retorno da Hello')}</td><td>${tx(r,'cobr_obs','Última tratativa')}</td></tr>`;
   const pode = lojaPodeImportar(), keep = document.getElementById('lj-pane-imp');   // a area de importacao nao e redesenhada (senao perderia os arquivos escolhidos)
-  el.innerHTML = `<div class="pworld" id="ph-loja">${hero}</div>
-<div class="ind-f" style="display:flex;gap:8px;align-items:center;margin-bottom:12px"><button type="button" class="ind-ch${LOJA_ST.aba==='ctl'?' on':''}" onclick="lojaAba('ctl')">Controle das devoluções</button><button type="button" class="ind-ch${LOJA_ST.aba==='imp'?' on':''}" onclick="lojaAba('imp')">⭱ Importar relatórios da Hello</button></div>
+  el.innerHTML = `<div class="ind-f" style="display:flex;gap:10px;align-items:center;margin-bottom:12px;padding:10px 12px"><button type="button" class="ind-ch${LOJA_ST.aba==='ctl'?' on':''}" style="font-size:13.5px;padding:9px 16px" onclick="lojaAba('ctl')">Controle das devoluções</button><button type="button" class="ind-ch${LOJA_ST.aba==='imp'?' on':''}" style="font-size:13.5px;padding:9px 16px" onclick="lojaAba('imp')">⭱ Importar relatórios da Hello</button></div>
+    <div class="pworld" id="ph-loja">${hero}</div>
+
     <div id="lj-pane-imp"></div>
     <div id="lj-pane-ctl">
     <div class="extr-fluxo"><div><b>Acompanhamento</b><span>Cliente, NF, quantidade e <b>data de envio</b>: define o prazo de ${LJ_PRAZO_DU} dias úteis da Hello.</span></div><i>×</i><div><b>Faturas Hello</b><span>Mostra se a Hello registrou a devolução: <b>CT-e</b>, <b>frete/comissão</b> e <b>emissão</b>. Sem CT-e de devolução = divergência para a Logística analisar (não é extravio).</span></div><i>→</i><div><b>Logística</b><span>Confirma o <b>recebimento no CD</b> e conduz a <b>cobrança</b> à Hello. Só a confirmação conclui.</span></div></div>

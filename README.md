@@ -371,3 +371,5 @@ A aba "Devoluções Loja" virou o controle completo das devoluções que as loja
 - Núcleo do cruzamento testado com os arquivos reais (288 envios x ~6.500 CT-es): 224 casados, 9 com outro nome, 8 sem registro, 6 só entrega, 41 em semanas sem Faturas carregadas.
 
 - Devoluções de loja: nova sub-aba **"Importar relatórios da Hello"** dentro da própria aba (ao lado de "Controle das devoluções"). Disponível para admin pelo e-mail e para o **admin do Natasha** (entrada anônima; precisa das regras novas: escrever só `cases/loja_*` e `config/loja_hello`). Relacionamento não importa.
+
+- Devoluções Loja: abas "Controle das devoluções" e "Importar relatórios da Hello" no topo da tela, botões Importar e Exportar CSV no cabeçalho (exportação com as colunas agrupadas por origem). Extravios ganhou Exportar CSV no cabeçalho. Leitura dos relatórios validada com os arquivos reais (Acompanhamento e Faturas).
