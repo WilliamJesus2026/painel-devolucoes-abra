@@ -2015,7 +2015,7 @@ function mostrarOcultos(){
      <p style="margin-top:10px;color:var(--tx3)">Regras: status começando com "OK", contendo "conferida/conferência", "cancel/canc" ou "cobrança realizada".</p>`, 'Fechar');
 }
 let AUTH_DONE = false;
-const BUILD = '20261215-160000';   // trocado a cada publicacao; abas abertas avisam quando ha versao nova
+const BUILD = '20261215-180000';   // trocado a cada publicacao; abas abertas avisam quando ha versao nova
 let CUR_EMAIL = '', CUR_UID = '';
 const SUPER_ADMINS = ['admin1@abracadabra.com.br'];   // administradores de origem (tambem nas regras do banco)
 let PERFIL = null, USUARIOS = [], _perfilSub = false, _admSub = false;
@@ -2467,6 +2467,8 @@ function gravaCaso(id, campos){
 const MOT_PIN = new Set();   // casos cujo motivo acabou de ser mudado: ficam na lista ate voce trocar de filtro (nao somem ao mudar o motivo)
 const MOTIVOS_PEND = ['No prazo','Relacionamento','Marketplace','Transporte','Cliente','Fiscal','Financeiro','Logística','Esquecimento de apontamento','Problema no Innovaro','Outro'];
 const MOT_LEGADO = { 'Aguardando cliente':'Cliente', 'Aguardando transportadora':'Transporte', 'Aguardando logística':'Logística', 'Aguardando fiscal / financeiro':'Fiscal', 'Esquecimento / falta de apontamento':'Esquecimento de apontamento', 'Problema no Innovaro':'Problema no Innovaro', 'Outro':'Outro' };
+// "Coleta realizada": a transportadora ja coletou, mas o Relacionamento ainda precisa atualizar a tarefa; ate la a pendencia e do Relacionamento
+const andColetaRealizada = x => { const a = norm(x.andamento||''); return /\b(coleta|coletad\w*)\s+(foi\s+)?(realizad\w*|feita|efetuad\w*)\b/.test(a) && !/\b(nao|sem)\b.{0,12}\brealizad/.test(a) && !/\bcancelad/.test(a); };
 function motivoAuto(x){
   const an = norm(x.andamento||''), sit = sitKey(x.sit || x.tipo_devolucao || '');
   if (an){
@@ -2477,6 +2479,7 @@ function motivoAuto(x){
     if (/total.{0,15}bloquead|bloquead.{0,15}total|financeir/.test(an)) return 'Financeiro';   // ex.: Total bloqueado = pendencia financeira
     if (/(^|[^a-z])mp([^a-z]|$)|market ?place|(^|[^a-z])mkt([^a-z]|$)/.test(an)) return 'Marketplace';   // andamento "MP"/marketplace: o motivo automatico acompanha (e o SLA do Marketplace)
     if (/relacionamento|laureano/.test(an)) return 'Relacionamento';
+    if (andColetaRealizada(x) && !/aguardando.{0,8}\bcd\b/.test(an)) return 'Relacionamento';   // coleta feita, falta o Relacionamento atualizar a tarefa
     if (/fiscal|nf-?e/.test(an)) return 'Fiscal';
     if (/cliente/.test(an)) return 'Cliente';
     if (/logistic|dayane/.test(an)) return 'Logística';
@@ -2487,6 +2490,8 @@ function motivoAuto(x){
 }
 const motivoManual = x => MOTIVOS_PEND.includes(x.motivo_pend) ? x.motivo_pend : (MOT_LEGADO[x.motivo_apont] || '');
 const motivoEf = x => motivoManual(x) || motivoAuto(x);
+// Controle de Situacoes: caso com andamento "Coleta realizada" e motivo Relacionamento NAO sai da analise (nem por sumir do arquivo, nem pela data de corte) enquanto o Relacionamento nao atualizar a tarefa; segue contando no SLA
+const mantemRelac = c => !!c && !c.cancelada && !c.recebidoCD && c.status_manual!=='fin' && c.status_manual!=='canc' && andColetaRealizada(c) && motivoEf({ ...c, sit:'Protocolo de Coleta' })==='Relacionamento';
 function motivoCell(x){
   if (!x.id) return '<td style="color:var(--tx3)">—</td>';
   const man = motivoManual(x);
@@ -3513,8 +3518,8 @@ const RESP_SIT = { protocolo_de_coleta:'Transporte', nf_e_emitida:'Fiscal' };
 function indNome(n){ return saidaMae(n) || 'Sem mapeamento'; }
 function indFonte(){
   const out = [];
-  COL.concat(REA).forEach(c => out.push({ ...c, __tipo:'coleta', sit:'Protocolo de Coleta', fin:false }));
-  HIST.filter(c => !c.cancelada).forEach(c => out.push({ ...c, __tipo:'coleta', sit:'Protocolo de Coleta', fin:true }));
+  COL.concat(REA).forEach(c => out.push({ ...c, __tipo:'coleta', sit:'Protocolo de Coleta', fin:false, mantemRel:mantemRelac(c) }));
+  HIST.filter(c => !c.cancelada).forEach(c => { const m = mantemRelac(c); out.push({ ...c, __tipo:'coleta', sit:'Protocolo de Coleta', fin:!m, mantemRel:m }); });
   TRAT_ALL.forEach(t => { const sit = t.tipo_devolucao || '(sem situação)', cl = sitClasseDe(sit); if (cl==='Desconsiderar' || t.status_manual==='canc') return; if (t.concluido_auto && cl==='Pendente' && !/^finalizad/.test(norm(t.andamento||''))) return;   // saiu da planilha sem finalizar: vai para o Historico
     out.push({ ...t, __tipo:'tratativa', sit, fin: cl==='Finalizada' }); });
   PERDAS.filter(p => !p.concluido_auto && p.status_manual!=='canc').forEach(p => out.push({ ...p, __tipo:'perda', sit:p.tipo_devolucao || '(sem situação)', fin:true }));
@@ -3527,7 +3532,7 @@ function indCalcula(){
     const d = parseBR(x.data_solicitacao) || parseBR(x.data_programacao);
     const fe = parseBR(x.finalizado_em);
     const dias = d ? daysBetween(d, hoje) : null, sla = sitSlaDe(x.sit);
-    const sm = x.status_manual, finAuto = x.fin || !!(d && d < IND_INICIO) || /^finalizad/.test(norm(x.andamento||'')) || !!andClasse(x);   // cancelada e perdas contam como finalizadas
+    const sm = x.status_manual, finAuto = x.fin || !!(d && d < IND_INICIO && !x.mantemRel) || /^finalizad/.test(norm(x.andamento||'')) || !!andClasse(x);   // cancelada e perdas contam como finalizadas
     const fin = sm==='fin' ? true : (sm==='ab' ? false : finAuto);
     const finReal = (x.fin || /^finalizad/.test(norm(x.andamento||'')) || sm==='fin') && sm!=='ab', mDias = (x.media_dias!=null && x.media_dias!=='' && !isNaN(+x.media_dias)) ? +x.media_dias : null;
     // motivo da pendencia = o texto da coluna F da planilha (andamento), exatamente como veio; sem texto = "Sem informação"
@@ -4020,6 +4025,7 @@ function slaFluxoDe(x){
 function slaFonte(){
   const out = [];
   COL.concat(REA).forEach(c => out.push({ ...c, __tipo:'coleta', sit:'Protocolo de Coleta' }));
+  HIST.filter(mantemRelac).forEach(c => out.push({ ...c, __tipo:'coleta', sit:'Protocolo de Coleta' }));   // coleta realizada + Relacionamento: segue no SLA ate atualizarem
   TRAT_ALL.filter(t => !t.concluido_auto).forEach(t => out.push({ ...t, __tipo:'tratativa', sit:t.tipo_devolucao || '(sem situação)' }));
   const c = { bruto: out.length, perdas:0, aPagar:0, andClasse:0, noPrazo:0, finalizadas:0 };
   const res = out.filter(x => {
