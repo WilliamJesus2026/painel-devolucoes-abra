@@ -880,6 +880,7 @@ body.natal #dash-hero{margin-top:46px}
         <select class="fsel" id="fat-tr" onchange="renderCol('at')"><option value="">Todas as transportadoras</option></select>
         <input class="fsearch" id="fat-q" placeholder="Buscar nome ou NF..." oninput="debCol('at')">
         <select class="fsel" id="fat-and" onchange="renderCol('at')"><option value="">Todos os andamentos</option></select>
+        <select class="fsel" id="fat-resp" onchange="renderCol('at')" title="Quem está com a pendência (motivo da coluna ao lado)"><option value="">Com quem está: todos</option></select>
         <span class="fcnt" id="cnt-at"></span><button class="btn-exp" onclick="exportColetas('at')"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 13 7 8"/><line x1="12" y1="3" x2="12" y2="13"/></svg> Exportar CSV</button>
       </div>
       <div class="tbl-wrap"><div class="tbl-scroll">
@@ -895,6 +896,7 @@ body.natal #dash-hero{margin-top:46px}
         <select class="fsel" id="fri-uf" onchange="renderCol('ri')"><option value="">Todas as UFs</option></select>
         <input class="fsearch" id="fri-q" placeholder="Buscar..." oninput="debCol('ri')">
         <select class="fsel" id="fri-and" onchange="renderCol('ri')"><option value="">Todos os andamentos</option></select>
+        <select class="fsel" id="fri-resp" onchange="renderCol('ri')" title="Quem está com a pendência (motivo da coluna ao lado)"><option value="">Com quem está: todos</option></select>
         <span class="fcnt" id="cnt-ri"></span><button class="btn-exp" onclick="exportColetas('ri')"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 13 7 8"/><line x1="12" y1="3" x2="12" y2="13"/></svg> Exportar CSV</button>
       </div>
       <div class="tbl-wrap"><div class="tbl-scroll">
@@ -909,6 +911,7 @@ body.natal #dash-hero{margin-top:46px}
       <div class="filterbar">
         <input class="fsearch" id="fem-q" placeholder="Buscar..." oninput="debCol('em')">
         <select class="fsel" id="fem-and" onchange="renderCol('em')"><option value="">Todos os andamentos</option></select>
+        <select class="fsel" id="fem-resp" onchange="renderCol('em')" title="Quem está com a pendência (motivo da coluna ao lado)"><option value="">Com quem está: todos</option></select>
         <span class="fcnt" id="cnt-em"></span><button class="btn-exp" onclick="exportColetas('em')"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 13 7 8"/><line x1="12" y1="3" x2="12" y2="13"/></svg> Exportar CSV</button>
       </div>
       <div class="tbl-wrap"><div class="tbl-scroll">
@@ -926,6 +929,7 @@ body.natal #dash-hero{margin-top:46px}
         <select class="fsel" id="frea-tr" onchange="renderCol('rea')"><option value="">Todas as transportadoras</option></select>
         <input class="fsearch" id="frea-q" placeholder="Buscar nome ou NF..." oninput="debCol('rea')">
         <select class="fsel" id="frea-and" onchange="renderCol('rea')"><option value="">Todos os andamentos</option></select>
+        <select class="fsel" id="frea-resp" onchange="renderCol('rea')" title="Quem está com a pendência (motivo da coluna ao lado)"><option value="">Com quem está: todos</option></select>
         <span class="fcnt" id="cnt-rea"></span><button class="btn-exp" onclick="exportColetas('rea')"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 13 7 8"/><line x1="12" y1="3" x2="12" y2="13"/></svg> Exportar CSV</button>
       </div>
       <div class="tbl-wrap"><div class="tbl-scroll">
@@ -956,6 +960,7 @@ body.natal #dash-hero{margin-top:46px}
         <select class="fsel" id="fall-tr" onchange="renderCol('all')"><option value="">Todas as transportadoras</option></select>
         <input class="fsearch" id="fall-q" placeholder="Buscar..." oninput="debCol('all')">
         <select class="fsel" id="fall-and" onchange="renderCol('all')"><option value="">Todos os andamentos</option></select>
+        <select class="fsel" id="fall-resp" onchange="renderCol('all')" title="Quem está com a pendência (motivo da coluna ao lado)"><option value="">Com quem está: todos</option></select>
         <span class="fcnt" id="cnt-all"></span><button class="btn-exp" onclick="exportColetas('col')"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 13 7 8"/><line x1="12" y1="3" x2="12" y2="13"/></svg> Exportar CSV</button>
       </div>
       <div class="tbl-wrap"><div class="tbl-scroll">
@@ -974,6 +979,8 @@ body.natal #dash-hero{margin-top:46px}
       <div class="ind-f"><div class="ind-f-top"><input id="ind-q" placeholder="Buscar cliente, NF ou CPF..." oninput="indSet('q',this.value)"><button class="btn-exp" type="button" id="ind-limpar" onclick="indSet('limpar')">Limpar filtros</button><select class="fsel" id="ind-views" onchange="indView(this.value)" title="Visões prontas e as que você salvou"></select><button class="btn-exp" type="button" onclick="indSalvaView()" title="Guarda os filtros atuais com um nome (neste navegador)">💾 Salvar visão</button><button class="btn-exp" type="button" onclick="indApagaView()">Excluir visão</button></div><div id="ind-fbody"></div><div class="ind-f-res" id="ind-fres"></div></div>
       <div class="ind-h">Por equipe responsável</div><div class="ind-sub" id="ind-canais-sub"></div>
       <div class="ind-cars" id="ind-canais" style="margin-bottom:6px"></div>
+      <div class="ind-h">Responsabilidade da pendência</div><div class="ind-sub" id="ind-setores-sub"></div>
+      <div class="ind-cars" id="ind-setores" style="margin-bottom:6px"></div>
       <div class="ind-h">Indicadores por transportadora</div><div class="ind-sub" id="ind-sub"></div>
       <div class="ind-cars" id="ind-cars"></div>
       <div class="card" style="margin-bottom:14px"><div class="card-title">Volume de tarefas e % de atendimento por mês de criação</div><div class="card-sub">Barras = tarefas criadas · linha = % já atendidas · clique numa barra para filtrar o mês</div><div style="height:320px"><canvas id="ch-ind"></canvas></div></div>
@@ -1494,6 +1501,11 @@ function renderCol(tipo){
   else if(tipo==='em')  data=[...EM];
   else if(tipo==='rea') data=[...REA];
   else                  data=[...COLETAS_ARQ];   // 'Todos' = tudo que veio na planilha
+  { const sel = document.getElementById(`f${tipo}-resp`);   // "com quem esta": Logistica e Relacionamento acompanham a mesma lista; o motivo da pendencia diz de quem e a vez
+    if (sel){ const ord = [['Transporte','Transportadora'],['Relacionamento','Relacionamento'],['Marketplace','Marketplace'],['Logística','Logística'],['No prazo','Dentro do prazo'],['Outros','Outros motivos']], cur = sel.value, ct = {};
+      data.forEach(c => { const g = setorDe({ ...c, sit:'Protocolo de Coleta' }); ct[g] = (ct[g]||0)+1; });
+      sel.innerHTML = '<option value="">Com quem está: todos</option>' + ord.map(([k,l]) => `<option value="${k}">${l} (${ct[k]||0})</option>`).join(''); sel.value = ord.some(o=>o[0]===cur) ? cur : '';
+      if (sel.value) data = data.filter(c => setorDe({ ...c, sit:'Protocolo de Coleta' })===sel.value); } }
   { const sel = document.getElementById(`f${tipo}-and`);   // filtro por andamento (as opcoes vem do que a equipe escreveu)
     if (sel){ const vals = [...new Set(data.map(c => String(c.andamento||'').trim()).filter(Boolean))].sort(), cur = sel.value;
       sel.innerHTML = '<option value="">Todos os andamentos</option><option value="__sem">Sem andamento</option>' + vals.map(v => `<option>${esc(v)}</option>`).join('');
@@ -1546,7 +1558,7 @@ function renderCol(tipo){
       <td><span class="bdg b-amb" title="Coleta feita, ainda sem romaneio de entrada no CD">Aguardando CD</span></td>
       ${andCell(c)}${prevCell(c)}
       <td class="td-desc" title="${esc(c.descricao)}">${esc(c.descricao)}</td>
-      ${motivoCell(c)}
+      ${motivoCell({ ...c, sit:'Protocolo de Coleta' })}
     </tr>`);
     document.getElementById('tb-rea').innerHTML=rows.join('')+capNota(data.length);
   } else if(tipo==='at'){
@@ -1561,7 +1573,7 @@ function renderCol(tipo){
       <td>${colBdg(c)}</td>
       ${andCell(c)}${prevCell(c)}
       <td class="td-desc" title="${esc(c.descricao)}">${esc(c.descricao)}</td>
-      ${motivoCell(c)}
+      ${motivoCell({ ...c, sit:'Protocolo de Coleta' })}
     </tr>`);
     document.getElementById('tb-at').innerHTML=rows.join('')+capNota(data.length);
   } else if(tipo==='ri'){
@@ -1576,7 +1588,7 @@ function renderCol(tipo){
       <td>${colBdg(c)}</td>
       ${andCell(c)}${prevCell(c)}
       <td class="td-desc" title="${esc(c.descricao)}">${esc(c.descricao)}</td>
-      ${motivoCell(c)}
+      ${motivoCell({ ...c, sit:'Protocolo de Coleta' })}
     </tr>`);
     document.getElementById('tb-ri').innerHTML=rows.join('')+capNota(data.length);
   } else if(tipo==='em'){
@@ -1590,7 +1602,7 @@ function renderCol(tipo){
       <td>${colBdg(c)}</td>
       ${andCell(c)}${prevCell(c)}
       <td class="td-desc" title="${esc(c.descricao)}">${esc(c.descricao)}</td>
-      ${motivoCell(c)}
+      ${motivoCell({ ...c, sit:'Protocolo de Coleta' })}
     </tr>`);
     document.getElementById('tb-em').innerHTML=rows.join('')+capNota(data.length);
   } else {
@@ -1605,7 +1617,7 @@ function renderCol(tipo){
       <td>${colBdg(c)}</td>
       ${andCell(c)}${prevCell(c)}
       <td class="td-desc" title="${esc(c.descricao)}">${esc(c.descricao)}</td>
-      ${motivoCell(c)}
+      ${motivoCell({ ...c, sit:'Protocolo de Coleta' })}
     </tr>`);
     document.getElementById('tb-all').innerHTML=rows.join('')+capNota(data.length);
   }
@@ -2015,7 +2027,7 @@ function mostrarOcultos(){
      <p style="margin-top:10px;color:var(--tx3)">Regras: status começando com "OK", contendo "conferida/conferência", "cancel/canc" ou "cobrança realizada".</p>`, 'Fechar');
 }
 let AUTH_DONE = false;
-const BUILD = '20261215-180000';   // trocado a cada publicacao; abas abertas avisam quando ha versao nova
+const BUILD = '20261215-200000';   // trocado a cada publicacao; abas abertas avisam quando ha versao nova
 let CUR_EMAIL = '', CUR_UID = '';
 const SUPER_ADMINS = ['admin1@abracadabra.com.br'];   // administradores de origem (tambem nas regras do banco)
 let PERFIL = null, USUARIOS = [], _perfilSub = false, _admSub = false;
@@ -2490,6 +2502,8 @@ function motivoAuto(x){
 }
 const motivoManual = x => MOTIVOS_PEND.includes(x.motivo_pend) ? x.motivo_pend : (MOT_LEGADO[x.motivo_apont] || '');
 const motivoEf = x => motivoManual(x) || motivoAuto(x);
+// grupo de responsabilidade da pendencia (Controle de Situacoes e Coleta Reversa usam a mesma regra)
+const setorDe = x => { const m = motivoEf(x); return ['Transporte','Relacionamento','Marketplace','Logística','No prazo'].includes(m) ? m : 'Outros'; };
 // Controle de Situacoes: caso com andamento "Coleta realizada" e motivo Relacionamento NAO sai da analise (nem por sumir do arquivo, nem pela data de corte) enquanto o Relacionamento nao atualizar a tarefa; segue contando no SLA
 const mantemRelac = c => !!c && !c.cancelada && !c.recebidoCD && c.status_manual!=='fin' && c.status_manual!=='canc' && andColetaRealizada(c) && motivoEf({ ...c, sit:'Protocolo de Coleta' })==='Relacionamento';
 function motivoCell(x){
@@ -3729,6 +3743,14 @@ function renderInd(){
     const arr = (c==='Logística' ? doAnoAll : doAno).filter(x=>x.canal===c && f(x,['canal','status','motivo'])), a = indAgg(arr), tcl = a.taxa==null ? '' : a.taxa>=90 ? 'gg' : a.taxa>=75 ? 'aa' : 'rr';
     const us = [...arr.reduce((m,x)=>m.set(respDe(x),(m.get(respDe(x))||0)+1), new Map()).entries()].sort((p,q)=>q[1]-p[1]).slice(0,4).map(([u,n])=>esc(u)+' ('+n+')').join(' · ');
     return `<div class="ind-c${IND.canal===c?' on':''}" onclick="indSet('canal','${c}',1)"><h4>${c}<button class="ind-drill" type="button" title="Ver os casos deste canal" onclick="event.stopPropagation();abreDrill(${regDrill('Casos — '+c, () => arr)})">ver casos ↗</button></h4><div class="ind-m"><div><span>Total</span><b>${a.total}</b></div><div><span>% atend.</span><b class="${tcl}">${fmt1(a.taxa)}%</b></div><div><span>SLA médio</span><b>${a.sla==null?'—':fmt1(a.sla)+'d'}</b></div><div><span>Em aberto</span><b>${a.aberto}</b></div></div><div style="font-size:10.5px;color:var(--tx3);margin-top:8px">${us||'sem casos'}</div></div>`; }).join('');
+
+  // ---- responsabilidade da pendencia: onde esta concentrado o que ainda esta em aberto (motivo = de quem e a vez) ----
+  { const ab = doAno.filter(x => !x.fin && f(x,['status','motivo','alerta'])), SET = [['Transporte','Transportadora','pendência com a transportadora'],['Relacionamento','Relacionamento','depende de atualização ou retorno do time'],['Marketplace','Marketplace','aguarda ação do marketplace'],['No prazo','Dentro do prazo','sem responsável por atraso'],['Outros','Outros motivos','cliente, fiscal, financeiro, logística…']];
+    const g = k => ab.filter(x => setorDe(x)===k);
+    document.getElementById('ind-setores-sub').textContent = `${ab.length} casos em aberto no recorte atual, divididos pelo motivo da pendência. Clique num setor para listar os casos.`;
+    document.getElementById('ind-setores').innerHTML = SET.map(([k,l,d]) => { const a = g(k), md = a.length ? a.reduce((p,x)=>p+(x.dias||0),0)/a.length : null, p = ab.length ? Math.round(a.length/ab.length*100) : 0,
+        cr = a.filter(x => andColetaRealizada(x)).length, clk = k==='Outros' ? '' : ` onclick="indSet('motivo',this.dataset.m,1)" data-m="${k}"`;
+      return `<div class="ind-c${IND.motivos.has(k)?' on':''}"${clk} style="${k==='Outros'?'cursor:default':''}"><h4>${l}</h4><div class="ind-m"><div><span>Em aberto</span><b>${a.length}</b></div><div><span>% do aberto</span><b>${p}%</b></div><div><span>Média de dias</span><b>${md==null?'—':fmt1(md)+'d'}</b></div><div><span>30+ dias</span><b>${a.filter(x=>(x.dias||0)>=30).length}</b></div></div><div style="font-size:10.5px;color:var(--tx3);margin-top:8px">${d}${k==='Relacionamento' && cr ? ` · <b>${cr}</b> com coleta realizada aguardando atualização` : ''}${a.filter(x=>!x.andamento).length ? ` · ${a.filter(x=>!x.andamento).length} sem andamento` : ''}</div></div>`; }).join(''); }
 
   // ---- grafico mensal (ignora mes/situacao/motivo para mostrar a serie inteira; meses filtrados ficam destacados) ----
   const doCar = doAno.filter(x=>f(x,['mes','status','motivo']));
