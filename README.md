@@ -375,3 +375,5 @@ A aba "Devoluções Loja" virou o controle completo das devoluções que as loja
 - Devoluções Loja: abas "Controle das devoluções" e "Importar relatórios da Hello" no topo da tela, botões Importar e Exportar CSV no cabeçalho (exportação com as colunas agrupadas por origem). Extravios ganhou Exportar CSV no cabeçalho. Leitura dos relatórios validada com os arquivos reais (Acompanhamento e Faturas).
 
 - Controle de Situações e Tratativas Transportadora: cartão "Importar relatório do Innovaro" visível na própria aba (aceita vários arquivos de uma vez: depois de entregue + tratativas; o sistema detecta o tipo e manda cada caso para a aba certa). Admin do Natasha também importa (regras novas em firestore.rules: coleta_/trat_ e imports).
+
+- Devoluções Loja, aba de importação: ao escolher "Importar relatórios da Hello" a tela abre direto nos campos de arquivo (o cabeçalho some). Faturas da Hello: lista acumulativa (escolher vários de uma vez, repetir para juntar mais, arrastar, tirar um a um, "Limpar escolhas"). Permissão: qualquer acesso que veja a aba e não seja só consulta pode importar.

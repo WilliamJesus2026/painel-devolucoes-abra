@@ -2015,7 +2015,7 @@ function mostrarOcultos(){
      <p style="margin-top:10px;color:var(--tx3)">Regras: status começando com "OK", contendo "conferida/conferência", "cancel/canc" ou "cobrança realizada".</p>`, 'Fechar');
 }
 let AUTH_DONE = false;
-const BUILD = '20261210-190000';   // trocado a cada publicacao; abas abertas avisam quando ha versao nova
+const BUILD = '20261215-160000';   // trocado a cada publicacao; abas abertas avisam quando ha versao nova
 let CUR_EMAIL = '', CUR_UID = '';
 const SUPER_ADMINS = ['admin1@abracadabra.com.br'];   // administradores de origem (tambem nas regras do banco)
 let PERFIL = null, USUARIOS = [], _perfilSub = false, _admSub = false;
@@ -4410,7 +4410,7 @@ function ljClasse(r, hoje, somaDU, difDU){
 
 let LOJA_COB = null;   // semanas com Faturas carregadas (config/loja_hello): sem isso nao da para dizer que "nao consta no Faturas"
 const LOJA_ST = { f:'', q:'', sel:new Set(), aba:'ctl' };
-const lojaPodeImportar = () => (podeImportar() && !NAT_SESSAO) || (!!NAT_SESSAO && NAT_SESSAO.papel==='admin');   // admin pelo e-mail ou admin do Natasha
+const lojaPodeImportar = () => podeAba('loja') && (NAT_SESSAO ? true : (podeImportar() || (!PERFIL || PERFIL.editar!==false)));   // quem enxerga a aba e nao e so consulta pode importar (Natasha: qualquer papel que veja a aba)
 function lojaAba(k){ LOJA_ST.aba = k; renderLoja(); try { window.scrollTo({ top:0, behavior:'smooth' }); } catch(e){} }
 function lojaExport(){
   const l = lojaRegs().filter(r => lojaFiltra(r, LOJA_ST.f) && (!LOJA_ST.q || norm([r.cliente, r.nf_txt, r.nf, r.fa_cte].join(' ')).includes(LOJA_ST.q)));
@@ -4507,11 +4507,11 @@ function ljProcessa(acomp, faturas){
 }
 let LOJA_PREVIA = null;
 async function lojaPreparaImport(){
-  const fa = (document.getElementById('lj-f-ac')||{}).files, ff = (document.getElementById('lj-f-fat')||{}).files, st = document.getElementById('lj-imp-st');
-  if ((!fa || !fa.length) && (!ff || !ff.length)){ toast('Escolha o Acompanhamento e/ou os relatórios de Faturas.', {type:'warn'}); return; }
+  const fa = LJ_ARQ.ac ? [LJ_ARQ.ac] : [], ff = LJ_ARQ.fat, st = document.getElementById('lj-imp-st');
+  if (!fa.length && !ff.length){ toast('Escolha o Acompanhamento e/ou os relatórios de Faturas.', {type:'warn'}); return; }
   try {
-    st.textContent = 'Lendo arquivos…'; const acomp = fa && fa.length ? await ljLeAcompanhamento(fa[0]) : []; let faturas = [];
-    for (const f of (ff||[])){ st.textContent = 'Lendo ' + f.name + '…'; faturas = faturas.concat(await ljLeFaturas(f)); }
+    st.textContent = 'Lendo arquivos…'; const acomp = fa.length ? await ljLeAcompanhamento(fa[0]) : []; let faturas = [];
+    for (const f of ff){ st.textContent = 'Lendo ' + f.name + '…'; faturas = faturas.concat(await ljLeFaturas(f)); }
     st.textContent = 'Cruzando…'; LOJA_PREVIA = ljProcessa(acomp, faturas); LOJA_PREVIA.faturasN = faturas.length; LOJA_PREVIA.acompN = acomp.length;
     const r = LOJA_PREVIA.resumo, c = r.cruz, n = k => c[k]||0;
     st.innerHTML = `<b>${LOJA_PREVIA.acompN}</b> linhas do Acompanhamento e <b>${LOJA_PREVIA.faturasN}</b> CT-es lidos · <b>${r.total}</b> devoluções (${r.novos} novas) · datas com dia/mês corrigidos: ${r.ajustadas}<br>Acompanhamento + Faturas: <b>${n('ambos')}</b> · só entrega no Faturas: <b>${n('so_entrega')}</b> · NF com outro nome: <b>${n('nome_diferente')}</b> · não constam nas Faturas: <b>${n('sem_registro')}</b> · período sem Faturas carregadas: <b>${n('sem_periodo')}</b>
@@ -4562,15 +4562,36 @@ function renderLoja(){
       <tbody>${vis.length ? vis.slice(0, CAP(400)).map(linha).join('') + capNota(vis.length) : '<tr><td colspan="18" style="padding:18px;color:var(--tx3)">Nenhuma devolução neste filtro. Importe o Acompanhamento e os relatórios de Faturas da Hello (acima).</td></tr>'}</tbody></table></div></div>
     <details class="ind-f" style="margin-top:14px"><summary style="cursor:pointer;font-size:12px;font-weight:700">Cadastro manual de uma devolução</summary><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px"><input id="lj-cli" class="fsel" placeholder="Cliente *"><input id="lj-cpf" class="fsel" placeholder="CPF"><input id="lj-nf" class="fsel" placeholder="NF"><input id="lj-rec" class="fsel" placeholder="Recurso (produto)"><input id="lj-loja" class="fsel" placeholder="Loja"><input id="lj-ab" class="fsel" type="date" title="Data de envio (início do prazo). Vazio = hoje"><input id="lj-obs" class="fsel" placeholder="Observação"><button class="btn-exp" type="button" onclick="lojaNovo()">+ Incluir</button></div></details></div>`;
   const novo = document.getElementById('lj-pane-imp');
-  if (keep && novo){ keep.style.display = LOJA_ST.aba==='imp' ? '' : 'none'; novo.replaceWith(keep); }
-  else if (novo){ novo.innerHTML = lojaImpHtml(pode); novo.style.display = LOJA_ST.aba==='imp' ? '' : 'none'; }
+  if (keep && novo && keep.dataset.pode === String(pode)){ keep.style.display = LOJA_ST.aba==='imp' ? '' : 'none'; novo.replaceWith(keep); }
+  else if (novo){ novo.innerHTML = lojaImpHtml(pode); novo.dataset.pode = String(pode); novo.style.display = LOJA_ST.aba==='imp' ? '' : 'none'; ljArqRender(); }
   const ctl = document.getElementById('lj-pane-ctl'); if (ctl) ctl.style.display = LOJA_ST.aba==='ctl' ? '' : 'none';
+  const ph = document.getElementById('ph-loja'); if (ph) ph.style.display = LOJA_ST.aba==='ctl' ? '' : 'none';   // na aba de importacao a tela comeca direto nos campos de arquivo
+}
+// arquivos escolhidos para o cruzamento: as Faturas da Hello sao varios arquivos; pode ir juntando em varias escolhas (ou arrastar) e tirar um por um
+const LJ_ARQ = { ac:null, fat:[] };
+const ljTam = b => b > 1048576 ? (b/1048576).toFixed(1).replace('.',',')+' MB' : Math.max(1,Math.round(b/1024))+' KB';
+function ljArqAdd(tipo, files){
+  [...(files||[])].forEach(f => {
+    if (!/\.(xlsx|xlsm)$/i.test(f.name)){ toast('“'+f.name+'” não é xlsx; ignorado.', {type:'warn'}); return; }
+    if (tipo==='ac') LJ_ARQ.ac = f; else if (!LJ_ARQ.fat.some(x => x.name===f.name && x.size===f.size)) LJ_ARQ.fat.push(f); });
+  ljArqRender();
+}
+function ljArqDel(i){ if (i<0) LJ_ARQ.ac = null; else LJ_ARQ.fat.splice(i,1); ljArqRender(); }
+function ljArqLimpa(){ LJ_ARQ.ac = null; LJ_ARQ.fat = []; LOJA_PREVIA = null; const st = document.getElementById('lj-imp-st'); if (st) st.textContent = ''; ljArqRender(); }
+function ljArqRender(){
+  const el = document.getElementById('lj-arq-lst'); if (!el) return;
+  const li = (f, i) => `<li style="display:flex;gap:8px;align-items:center;margin:3px 0"><span>📄 ${esc(f.name)} <small style="color:var(--tx3)">${ljTam(f.size)}</small></span><button type="button" class="ind-ch" style="padding:1px 8px" onclick="ljArqDel(${i})" title="Tirar este arquivo">✕</button></li>`;
+  el.innerHTML = `<div style="margin-top:10px"><b>Acompanhamento:</b> ${LJ_ARQ.ac ? '<ul style="list-style:none;margin:0;padding:0">'+li(LJ_ARQ.ac,-1)+'</ul>' : '<span style="color:var(--tx3)">nenhum arquivo escolhido</span>'}</div>
+    <div style="margin-top:8px"><b>Faturas da Hello (${LJ_ARQ.fat.length} arquivo${LJ_ARQ.fat.length===1?'':'s'}):</b> ${LJ_ARQ.fat.length ? '<ul style="list-style:none;margin:0;padding:0">'+LJ_ARQ.fat.map(li).join('')+'</ul>' : '<span style="color:var(--tx3)">nenhum arquivo escolhido</span>'}</div>`;
 }
 function lojaImpHtml(pode){
-  if (!pode) return `<div class="ind-f"><b>Importação disponível só para administradores.</b><div class="ind-sub" style="margin-top:6px">Entre como administrador (no Natasha ou direto no painel, com o e-mail @abracadabra.com.br) para importar o Acompanhamento e as Faturas da Hello.</div></div>`;
+  if (!pode) return `<div class="ind-f"><b>Importação não disponível para este acesso.</b><div class="ind-sub" style="margin-top:6px">Seu acesso (${esc(NAT_SESSAO ? 'Natasha · '+NAT_SESSAO.papel : (CUR_EMAIL||'sem login'))}) está como somente consulta ou sem a aba Devoluções Loja. Peça a um administrador para liberar.</div></div>`;
+  const drop = (t, txt, multi) => `<label class="ind-f" style="flex:1;min-width:260px;cursor:pointer;text-align:center;border:2px dashed var(--bd);padding:18px 12px;margin:0" ondragover="event.preventDefault()" ondrop="event.preventDefault();ljArqAdd('${t}',event.dataTransfer.files)"><b>${txt}</b><br><span class="ind-sub">Clique para escolher${multi?' (pode marcar vários, e repetir para juntar mais)':''} ou arraste os arquivos aqui</span><input type="file" accept=".xlsx,.xlsm" ${multi?'multiple':''} style="display:none" onchange="ljArqAdd('${t}',this.files);this.value=''"></label>`;
   return `<div class="ind-f"><div style="font-size:15px;font-weight:800;margin-bottom:6px">Importar relatórios da Hello</div>
-    <div class="ind-sub" style="margin-bottom:12px">1) Escolha o <b>Acompanhamento de devolução</b> (xlsx). 2) Escolha <b>todos os relatórios de Faturas</b> da Hello de uma vez (segure Ctrl para marcar vários). 3) Clique em <b>Ler e cruzar</b>, confira o resumo e então <b>Salvar no painel</b>. O cruzamento é por <b>Nota Fiscal x Nome do cliente</b>; o que a Logística já preencheu não é alterado.</div>
-    <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:flex-end;font-size:12.5px"><label><b>Acompanhamento de devolução</b><br><input type="file" id="lj-f-ac" accept=".xlsx,.xlsm"></label><label><b>Relatórios de Faturas da Hello</b> (vários)<br><input type="file" id="lj-f-fat" accept=".xlsx,.xlsm" multiple></label><button class="btn-exp" type="button" onclick="lojaPreparaImport()" style="padding:9px 16px">Ler e cruzar</button></div>
+    <div class="ind-sub" style="margin-bottom:12px">1) Escolha o <b>Acompanhamento de devolução</b> (xlsx). 2) Escolha os <b>relatórios de Faturas da Hello</b>: são arquivos separados, pode escolher vários de uma vez ou ir adicionando aos poucos. 3) Clique em <b>Ler e cruzar</b>, confira o resumo e então <b>Salvar no painel</b>. O cruzamento é por <b>Nota Fiscal x Nome do cliente</b>; o que a Logística já preencheu não é alterado.</div>
+    <div style="display:flex;gap:14px;flex-wrap:wrap">${drop('ac','Acompanhamento de devolução',false)}${drop('fat','Relatórios de Faturas da Hello',true)}</div>
+    <div id="lj-arq-lst" style="font-size:12.5px"></div>
+    <div style="margin-top:12px;display:flex;gap:10px"><button class="btn-exp" type="button" onclick="lojaPreparaImport()" style="padding:9px 18px;font-weight:700">Ler e cruzar</button><button class="btn-exp" type="button" onclick="ljArqLimpa()" style="padding:9px 14px">Limpar escolhas</button></div>
     <div id="lj-imp-st" class="ind-sub" style="margin-top:12px"></div></div>`;
 }
 function renderNR(){ ['ap','nr'].forEach(renderNRp); }
