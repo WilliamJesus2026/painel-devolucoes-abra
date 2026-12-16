@@ -1334,7 +1334,8 @@ function rebuildData(){
   }
   OCULTOS = [];
   const visivel = x => { if (statusIgnorado(x.status)){ OCULTOS.push(x); return false; } return true; };
-  let allColetas = Object.values(coletaMap).map(deriveColetaLive);   // coleta nao e escondida por status: todas as linhas da planilha entram
+  let allColetas = Object.values(coletaMap).map(deriveColetaLive);
+  if (SO_HELLO) allColetas = allColetas.filter(ehHello);   // acesso Hello x loja: so os casos da Hello   // coleta nao e escondida por status: todas as linhas da planilha entram
   const colPerdas = allColetas.filter(c => andClasse(c)==='perdas');   // Andamento 'perdas': sai da Coleta Reversa e vai so para a aba Perdas
   if (colPerdas.length){ const sp = new Set(colPerdas); allColetas = allColetas.filter(c => !sp.has(c)); }
   const colExtr = allColetas.filter(c => !c.concluidoAuto && !c.cancelada && !c.realizada && ehExtravio(c));   // extravio: sai da Coleta Reversa e vai para a aba Extravios
@@ -1343,7 +1344,7 @@ function rebuildData(){
   REA = allColetas.filter(c => !c.cancelada && !c.realizada && c.coletaRealizada);
   HIST = allColetas.filter(c => c.cancelada || c.realizada);
   COLETAS_ARQ = allColetas.filter(c => !c.concluidoAuto);   // todas as coletas que estao na ultima planilha importada (pendentes, realizadas, no CD e canceladas)
-  const allTrat = Object.values(tratMap).filter(visivel).map(deriveTratativaLive).map(t => andClasse(t)==='perdas' ? { ...t, grupo:'perdas' } : t).concat(colPerdas.map(c => ({ ...c, grupo:'perdas' })));
+  const allTrat = Object.values(tratMap).filter(visivel).map(deriveTratativaLive).filter(t => !SO_HELLO || ehHello(t)).map(t => andClasse(t)==='perdas' ? { ...t, grupo:'perdas' } : t).concat(colPerdas.map(c => ({ ...c, grupo:'perdas' })));
   // Perdas sao fato historico (indice mensal) e vivem na propria aba: nao saem do controle por sumirem do arquivo.
   PERDAS = allTrat.filter(t => t.grupo==='perdas').map(derivePerda);
   const tratExtr = allTrat.filter(t => t.grupo!=='perdas' && !t.concluido_auto && ehExtravio(t)), vistos = new Set();
@@ -2027,7 +2028,7 @@ function mostrarOcultos(){
      <p style="margin-top:10px;color:var(--tx3)">Regras: status começando com "OK", contendo "conferida/conferência", "cancel/canc" ou "cobrança realizada".</p>`, 'Fechar');
 }
 let AUTH_DONE = false;
-const BUILD = '20261215-200000';   // trocado a cada publicacao; abas abertas avisam quando ha versao nova
+const BUILD = '20261216-100000';   // trocado a cada publicacao; abas abertas avisam quando ha versao nova
 let CUR_EMAIL = '', CUR_UID = '';
 const SUPER_ADMINS = ['admin1@abracadabra.com.br'];   // administradores de origem (tambem nas regras do banco)
 let PERFIL = null, USUARIOS = [], _perfilSub = false, _admSub = false;
@@ -3215,13 +3216,14 @@ async function initDb(interactive){
 // O Natasha responde so ao painel aberto dentro dele; fora do Natasha vale o login normal por e-mail.
 const NATASHA_ORIGENS = ['https://painel-abra-logistica.web.app', 'https://painel-abra-logistica.firebaseapp.com', 'http://localhost:8861'];
 let NAT_SESSAO = null, NAT_ERRO = '';
+let SO_HELLO = false;   // entrada 'Hello x loja' (papel pedidos_hello do Natasha): so consulta, so Coleta Reversa, Tratativas Transportadora e Lojas, so casos da Hello
 function natashaPedeSessao(){
   return new Promise(resolve => {
     if (window.parent === window){ resolve(null); return; }
     let feito = false;
     const fim = v => { if (feito) return; feito = true; window.removeEventListener('message', on); resolve(v); };
     const on = e => { if (e.source !== window.parent || !NATASHA_ORIGENS.includes(e.origin)) return; const d = e.data;
-      if (d && d.tipo==='natasha-sessao' && (d.papel==='admin' || d.papel==='pedidos')) fim({ papel:d.papel, usuario:String(d.usuario || d.papel).toLowerCase().replace(/[^a-z0-9._-]/g,'') || d.papel }); };
+      if (d && d.tipo==='natasha-sessao' && (d.papel==='admin' || d.papel==='pedidos' || d.papel==='pedidos_hello')) fim({ papel:d.papel, usuario:String(d.usuario || d.papel).toLowerCase().replace(/[^a-z0-9._-]/g,'') || d.papel }); };
     window.addEventListener('message', on);
     try { window.parent.postMessage({ tipo:'devol-pronto' }, '*'); } catch(e){}
     setTimeout(() => fim(null), 4000);
@@ -3230,7 +3232,10 @@ function natashaPedeSessao(){
 function iniciaPerfilNatasha(){
   document.getElementById('contaBox').style.display = 'none';
   const adm = NAT_SESSAO.papel==='admin';
-  PERFIL = { papel:'usuario', ativo:true, natasha:true, abas: adm ? ['*'] : PRESETS.relacionamento.abas.slice(), editar:true, importar: adm, editarAbas: adm ? null : EDIT_ABAS_REL };   // so o admin do Natasha importa
+  SO_HELLO = NAT_SESSAO.papel==='pedidos_hello';
+  PERFIL = SO_HELLO ? { papel:'usuario', ativo:true, natasha:true, abas:['at','ri','em','rea','col-all','colsla','trat','loja'], editar:false, importar:false }
+    : { papel:'usuario', ativo:true, natasha:true, abas: adm ? ['*'] : PRESETS.relacionamento.abas.slice(), editar:true, importar: adm, editarAbas: adm ? null : EDIT_ABAS_REL };
+  if (SO_HELLO){ const p = ['at','ri','em','rea','col-all','colsla','trat','loja'].find(i => document.getElementById('nav-'+i)); if (p) setTimeout(() => ir(p), 0); }   // so o admin do Natasha importa
   aplicaPerfil(); scheduleRender();
 }
 async function _initDb(interactive){
@@ -4438,7 +4443,7 @@ function ljClasse(r, hoje, somaDU, difDU){
 
 let LOJA_COB = null;   // semanas com Faturas carregadas (config/loja_hello): sem isso nao da para dizer que "nao consta no Faturas"
 const LOJA_ST = { f:'', q:'', sel:new Set(), aba:'ctl' };
-const lojaPodeImportar = () => podeAba('loja') && (NAT_SESSAO ? true : (podeImportar() || (!PERFIL || PERFIL.editar!==false)));   // quem enxerga a aba e nao e so consulta pode importar (Natasha: qualquer papel que veja a aba)
+const lojaPodeImportar = () => podeAba('loja') && !SO_HELLO && (NAT_SESSAO ? true : (podeImportar() || (!PERFIL || PERFIL.editar!==false)));   // quem enxerga a aba e nao e so consulta pode importar (Natasha: qualquer papel que veja a aba)
 function lojaAba(k){ LOJA_ST.aba = k; renderLoja(); try { window.scrollTo({ top:0, behavior:'smooth' }); } catch(e){} }
 function lojaExport(){
   const l = lojaRegs().filter(r => lojaFiltra(r, LOJA_ST.f) && (!LOJA_ST.q || norm([r.cliente, r.nf_txt, r.nf, r.fa_cte].join(' ')).includes(LOJA_ST.q)));
