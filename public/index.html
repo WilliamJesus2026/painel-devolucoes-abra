@@ -506,7 +506,8 @@ body.in-perdas .kpi-click:hover{border-color:#C4B5FD}
 .dash-f .ind-f-res{margin-top:10px}
 #dash-hero{position:relative}
 .nd-sentado{display:none;position:absolute;right:38px;top:-44px;z-index:6;pointer-events:none;filter:drop-shadow(0 3px 3px rgba(0,0,0,.35))}
-body.natal .nd-sentado{display:block}
+body.natal .nd-sentado{display:none!important}   /* sem Papai Noel / trenó / duende: menos informação na tela */
+#natal-deco{display:none!important}
 body.natal #dash-hero{margin-top:46px}
 .nd-pernas{transform-box:fill-box;transform-origin:50% 0;animation:nd-balanca 1.4s ease-in-out infinite alternate}
 @keyframes nd-balanca{from{transform:rotate(-6deg)}to{transform:rotate(6deg)}}
@@ -2028,7 +2029,7 @@ function mostrarOcultos(){
      <p style="margin-top:10px;color:var(--tx3)">Regras: status começando com "OK", contendo "conferida/conferência", "cancel/canc" ou "cobrança realizada".</p>`, 'Fechar');
 }
 let AUTH_DONE = false;
-const BUILD = '20261216-100000';   // trocado a cada publicacao; abas abertas avisam quando ha versao nova
+const BUILD = '20261217-100000';   // trocado a cada publicacao; abas abertas avisam quando ha versao nova
 let CUR_EMAIL = '', CUR_UID = '';
 const SUPER_ADMINS = ['admin1@abracadabra.com.br'];   // administradores de origem (tambem nas regras do banco)
 let PERFIL = null, USUARIOS = [], _perfilSub = false, _admSub = false;
@@ -2042,13 +2043,13 @@ const podeEditar = () => {
   if (Array.isArray(PERFIL.editarAbas) && PERFIL.editarAbas.length){ const id = ((document.querySelector('.panel.on')||{id:''}).id||'').replace(/^panel-/,''); return PERFIL.editarAbas.includes(id) || PERFIL.editarAbas.includes('*'); }
   return true;
 };
-const msgSemEdicao = () => (PERFIL && PERFIL.editar!==false && Array.isArray(PERFIL.editarAbas)) ? 'Seu acesso permite editar só nas abas Coleta Reversa, Tratativas e SLA de Apontamento.' : 'Seu acesso é somente de consulta: não é possível editar.';
+const msgSemEdicao = () => (PERFIL && PERFIL.editar!==false && Array.isArray(PERFIL.editarAbas)) ? 'Seu acesso permite editar só nas abas Coleta Reversa e Controle de Situações.' : 'Seu acesso é somente de consulta: não é possível editar.';
 const podeImportar = () => souAdmin() || !PERFIL || PERFIL.importar!==false;
 const ABAS_CAT = [['dash','Dashboard','Visão geral'],['at','Atrasados','Coleta Reversa'],['ri','Em risco','Coleta Reversa'],['em','No prazo','Coleta Reversa'],['rea','Coleta realizada','Coleta Reversa'],['col-all','Todos os protocolos','Coleta Reversa'],['colsla','SLA Transportadora','Coleta Reversa'],
   ['trat','Tratativas por grupo','Tratativas'],['ind','Controle de Situações','Controle'],['sla','SLA de Apontamento (todos os setores)','Controle'],['sla-log','SLA de Apontamento · só Logística','Controle'],['sla-rel','SLA de Apontamento · só Relacionamento','Controle'],['sla-mp','SLA de Apontamento · só Marketplace','Controle'],['media','Média e cruzamento','Controle'],['nr-ap','Transportadora a pagar','Transportadora'],['nr-nr','Produto não retornou','Transportadora'],['extr','Extravios (cobrança)','Transportadora'],['loja','Monitoramento de Devoluções Loja','Lojas'],
   ['perdas','Perdas — Panorama','Perdas'],['p-cli','Perdas Cliente','Perdas'],['p-trp','Perdas Transportadora','Perdas'],['regiao','Atrasos por região','Análise'],['hist','Histórico','Análise'],['tipos','Tipos de devolução','Análise']];
-const EDIT_ABAS_REL = ['at','ri','em','rea','col-all','trat','sla'];   // onde o time de Relacionamento pode mudar andamento, motivo e previsao
-const PRESETS = { relacionamento:{ abas:['dash','at','ri','em','rea','col-all','colsla','ind','sla','media','trat','perdas','p-cli','p-trp'], editar:true, importar:false, soAbas:true }, total:{ abas:['*'], editar:true, importar:true }, logistica:{ abas:['dash','at','ri','em','rea','col-all','colsla','trat','ind','sla','loja'], editar:true, importar:false },
+const EDIT_ABAS_REL = ['at','ri','em','rea','col-all','ind'];   // onde o time de Relacionamento pode mudar andamento, motivo e previsao
+const PRESETS = { relacionamento:{ abas:['at','ri','em','rea','col-all','colsla','ind'], editar:true, importar:false, soAbas:true }, total:{ abas:['*'], editar:true, importar:true }, logistica:{ abas:['dash','at','ri','em','rea','col-all','colsla','trat','ind','sla','loja'], editar:true, importar:false },
   perdas:{ abas:['dash','perdas','p-cli','p-trp','nr-ap','nr-nr','extr'], editar:true, importar:false }, consulta:{ abas:['*'], editar:false, importar:false } };
 let NOMES = {};   // e-mail -> nome de exibicao (config/usuarios)
 const nomeKey = e => String(e||'').toLowerCase().replace(/\./g,'_');
@@ -4738,7 +4739,7 @@ const admOpcoes = (u) => `<div style="display:flex;gap:14px;flex-wrap:wrap;align
     <label>Perfil rápido <select class="fsel" onchange="admPreset(this.closest('[data-root]'),this.value)"><option value="">— escolher —</option><option value="total">Acesso total</option><option value="logistica">Logística</option><option value="perdas">Perdas / Financeiro</option><option value="relacionamento">Relacionamento</option><option value="consulta">Somente consulta</option></select></label>
     <label>Papel <select class="fsel" data-f="papel"><option value="usuario"${u && u.papel==='admin' ? '' : ' selected'}>Usuário</option><option value="admin"${u && u.papel==='admin' ? ' selected' : ''}>Administrador</option></select></label>
     <label><input type="checkbox" data-f="editar"${!u || u.editar!==false ? ' checked' : ''}> Pode editar andamento, motivo e previsão</label>
-    <label><input type="checkbox" data-f="soAbas"${u && Array.isArray(u.editarAbas) ? ' checked' : ''}> Editar só em Coleta Reversa, Tratativas e SLA de Apontamento</label>
+    <label><input type="checkbox" data-f="soAbas"${u && Array.isArray(u.editarAbas) ? ' checked' : ''}> Editar só em Coleta Reversa e Controle de Situações</label>
     <label><input type="checkbox" data-f="importar"${!u || u.importar!==false ? ' checked' : ''}> Pode importar planilhas</label></div>${admChecks(u ? u.abas : ['*'])}`;
 let _admOk = false;
 function admSkeleton(){
